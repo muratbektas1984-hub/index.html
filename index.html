@@ -723,4 +723,376 @@
             const counters = document.getElementById('waybillSummaryCounters');
 
             if (!activeWaybill || !activeWaybill.items) {
-                badge.className = "text-xs font-bold px-3 py-1 rounded-full bg-slate-200 text-slate-800
+                badge.className = "text-xs font-bold px-3 py-1 rounded-full bg-slate-200 text-slate-800";
+                badge.innerText = "Durum: Beklemede";
+                box.classList.add('hidden');
+                if (waitBox) waitBox.classList.remove('hidden');
+                tbody.innerHTML = '';
+                if (mobileBody) mobileBody.innerHTML = '';
+                return;
+            }
+
+            document.getElementById('waybillNumberInput').value = activeWaybill.waybillNo || '';
+            document.getElementById('activeWaybillTitleNo').innerText = activeWaybill.waybillNo || '-';
+
+            if (activeWaybill.started) {
+                badge.className = "text-xs font-bold px-3 py-1 rounded-full bg-emerald-200 text-emerald-950";
+                badge.innerText = `Durum: Kabul Aktif (${activeWaybill.waybillNo})`;
+                box.classList.remove('hidden');
+                if (waitBox) waitBox.classList.add('hidden');
+            } else {
+                badge.className = "text-xs font-bold px-3 py-1 rounded-full bg-amber-200 text-amber-950";
+                badge.innerText = `Durum: Yüklendi (${activeWaybill.waybillNo})`;
+                box.classList.add('hidden');
+                if (waitBox) waitBox.classList.remove('hidden');
+            }
+
+            const arr = Object.values(activeWaybill.items);
+            let tExp = 0, tScn = 0;
+            tbody.innerHTML = '';
+            if (mobileBody) mobileBody.innerHTML = '';
+
+            arr.forEach(it => {
+                const exp = it.expectedQty || 0, scn = it.scannedQty || 0;
+                tExp += exp; tScn += scn;
+                let st = '', bg = 'bg-white';
+                if (exp === 0 && scn > 0) { st = `<span class="px-2 py-0.5 rounded bg-purple-200 text-purple-950 font-black">İrsaliye Dışı (+${scn})</span>`; bg = 'bg-purple-50'; }
+                else if (scn === exp) { st = `<span class="px-2 py-0.5 rounded bg-emerald-300 text-emerald-950 font-black">Tamam</span>`; bg = 'bg-emerald-50/60'; }
+                else if (scn > exp) { st = `<span class="px-2 py-0.5 rounded bg-amber-300 text-amber-950 font-black">Fazla (+${scn - exp})</span>`; bg = 'bg-amber-50'; }
+                else { st = `<span class="px-2 py-0.5 rounded bg-rose-200 text-rose-950 font-black">Eksik (-${exp - scn})</span>`; }
+
+                // Bilgisayar tablosu
+                const tr = document.createElement('tr');
+                tr.className = `${bg} border-b border-slate-300`;
+                tr.innerHTML = `<td class="py-2 px-3 font-mono font-black">${it.parcaNo}</td><td class="py-2 px-3 text-center font-bold">${exp}</td><td class="py-2 px-3 text-center font-black text-blue-900 text-sm">${scn}</td><td class="py-2 px-3 text-center">${st}</td><td class="py-2 px-3 text-center font-mono text-slate-600">${it.lastUpdated || '-'}</td><td class="py-2 px-3 text-center flex justify-center gap-1.5"><button onclick="adjustWaybillScannedQty('${it.parcaNo}', 1)" class="bg-emerald-700 text-white px-2 py-1 rounded font-bold">+1</button><button onclick="adjustWaybillScannedQty('${it.parcaNo}', -1)" class="bg-rose-700 text-white px-2 py-1 rounded font-bold">-1</button></td>`;
+                tbody.appendChild(tr);
+
+                // Telefon tablosu (Parça No + Adet)
+                if (mobileBody) {
+                    const mTr = document.createElement('tr');
+                    mTr.className = `${bg} border-b border-slate-300`;
+                    mTr.innerHTML = `
+                        <td class="py-2.5 px-3 font-mono text-xs font-black text-slate-900">${it.parcaNo}</td>
+                        <td class="py-2.5 px-3 text-center text-sm font-black text-blue-900">${scn} / ${exp}</td>
+                        <td class="py-2.5 px-3 text-center">
+                            <div class="inline-flex gap-1.5">
+                                <button onclick="adjustWaybillScannedQty('${it.parcaNo}', 1)" class="bg-emerald-700 text-white px-2.5 py-1 rounded text-xs font-black">+1</button>
+                                <button onclick="adjustWaybillScannedQty('${it.parcaNo}', -1)" class="bg-rose-700 text-white px-2.5 py-1 rounded text-xs font-black">-1</button>
+                            </div>
+                        </td>
+                    `;
+                    mobileBody.appendChild(mTr);
+                }
+            });
+
+            counters.innerHTML = `<span class="bg-slate-200 px-2.5 py-1 rounded">İrsaliye: ${tExp}</span><span class="bg-emerald-200 text-emerald-950 px-2.5 py-1 rounded">Okutulan: ${tScn}</span>`;
+            setTimeout(syncScrollbars, 50);
+        }
+
+        function finishWaybillAcceptance() {
+            if (!activeWaybill || !activeWaybill.items) return;
+            const arr = Object.values(activeWaybill.items);
+            const tExp = arr.reduce((s, i) => s + (i.expectedQty || 0), 0);
+            const tScn = arr.reduce((s, i) => s + (i.scannedQty || 0), 0);
+            if (!confirm(`${activeWaybill.waybillNo} kabulü bitirilip rapor olarak kaydedilecek. Onaylıyor musunuz?`)) return;
+            if (isScannerRunning) stopBarcodeScanner();
+            const now = new Date();
+            waybillReportsRef.child('rep_' + Date.now()).set({
+                timestamp: Date.now(),
+                waybillNo: activeWaybill.waybillNo,
+                acceptedAt: now.toLocaleDateString('tr-TR') + ' ' + now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }),
+                acceptedBy: BILGISAYAR_KULLANICISI,
+                totalExpected: tExp,
+                totalScanned: tScn,
+                items: arr
+            });
+            activeWaybillRef.remove();
+            document.getElementById('waybillNumberInput').value = '';
+        }
+
+        function renderWaybillReports() {
+            const c = document.getElementById('waybillReportsList');
+            if (!c) return;
+            if (!waybillReports.length) { c.innerHTML = `<p class="text-xs text-slate-500 font-semibold text-center py-4">Henüz tamamlanmış irsaliye raporu yok.</p>`; return; }
+            c.innerHTML = '';
+            waybillReports.forEach(rep => {
+                const items = Array.isArray(rep.items) ? rep.items : Object.values(rep.items || {});
+                const rows = items.map(it => {
+                    const diff = (it.scannedQty || 0) - (it.expectedQty || 0);
+                    return `<tr class="border-t border-slate-200"><td class="py-1.5 px-2.5 font-mono font-bold">${it.parcaNo}</td><td class="py-1.5 px-2.5 text-center">${it.expectedQty || 0}</td><td class="py-1.5 px-2.5 text-center font-bold">${it.scannedQty || 0}</td><td class="py-1.5 px-2.5 text-center ${diff === 0 ? 'text-emerald-800 font-bold' : 'text-rose-700 font-black'}">${diff === 0 ? 'Tam' : (diff > 0 ? '+' + diff : diff)}</td></tr>`;
+                }).join('');
+                const card = document.createElement('div');
+                card.className = 'border border-slate-300 rounded-lg p-3.5 bg-slate-50 space-y-2.5';
+                card.innerHTML = `<div class="flex justify-between items-center flex-wrap gap-2"><div class="flex items-center gap-3 flex-wrap"><span class="font-mono font-black text-xs bg-blue-100 text-blue-950 px-2.5 py-1 rounded">İrsaliye No: ${rep.waybillNo}</span><span class="text-xs font-bold text-slate-700">Kabul Zamanı: ${rep.acceptedAt}</span><span class="text-xs font-bold text-emerald-900 bg-emerald-100 px-2 py-0.5 rounded">Toplam: ${rep.totalScanned} / ${rep.totalExpected}</span></div><button onclick="deleteWaybillReport('${rep.id}')" class="bg-rose-700 text-white text-xs font-bold px-3 py-1.5 rounded">Raporu Sil</button></div><div class="overflow-x-auto bg-white border border-slate-300 rounded"><table class="w-full text-left border-collapse text-xs"><thead><tr class="bg-slate-200 text-[11px] uppercase font-bold"><th class="py-1.5 px-2.5">Parça No</th><th class="py-1.5 px-2.5 text-center">İrsaliye</th><th class="py-1.5 px-2.5 text-center">Okutulan</th><th class="py-1.5 px-2.5 text-center">Fark</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+                c.appendChild(card);
+            });
+        }
+
+        function deleteWaybillReport(id) { if (confirm('Bu irsaliye raporu silinecek. Emin misiniz?')) waybillReportsRef.child(id).remove(); }
+
+        /* --- SİPARİŞ YÖNETİMİ --- */
+        function switchMode(m) {
+            document.getElementById('singleForm').classList.toggle('hidden', m !== 'single');
+            document.getElementById('bulkContainer').classList.toggle('hidden', m === 'single');
+            document.getElementById('btnSingleMode').className = m === 'single' ? "px-3 py-1.5 text-xs font-bold rounded-md bg-white text-blue-700 shadow-sm" : "px-3 py-1.5 text-xs font-bold rounded-md text-slate-700";
+            document.getElementById('btnBulkMode').className = m !== 'single' ? "px-3 py-1.5 text-xs font-bold rounded-md bg-white text-blue-700 shadow-sm" : "px-3 py-1.5 text-xs font-bold rounded-md text-slate-700";
+        }
+
+        function handleSingleStatusChange(val) {
+            if (val === 'Stokta Mevcut') { document.getElementById('singleSiparisTipi').value = 'Stokta Mevcut'; toggleSingleBayiInput('Stokta Mevcut'); }
+        }
+
+        function handleTableStatusChange(id, val) {
+            const o = orders.find(x => x.id === id);
+            if (!o) return;
+            o.stokDurumu = val; o.guncelleyen = BILGISAYAR_KULLANICISI;
+            const today = new Date().toLocaleDateString('tr-TR');
+            if (val === 'Stokta Mevcut') { o.siparisTipi = 'Stokta Mevcut'; o.bayiAdi = ''; }
+            if (o.siparisTipi && o.stokDurumu && !o.siparisTarihi) o.siparisTarihi = today;
+            if (val === 'Geldi' || val === 'Stokta Mevcut') { if (!o.siparisTarihi) o.siparisTarihi = today; o.gelisTarihi = today; }
+            else if (val === '' || val === 'Backorder' || val === 'Sipariş') o.gelisTarihi = '';
+            saveToFirebase(orders);
+        }
+
+        function updateOrderType(id, val) {
+            const o = orders.find(x => x.id === id);
+            if (!o) return;
+            o.siparisTipi = val; if (val !== 'Başka Bayi') o.bayiAdi = ''; o.guncelleyen = BILGISAYAR_KULLANICISI;
+            if (o.siparisTipi && o.stokDurumu && !o.siparisTarihi) o.siparisTarihi = new Date().toLocaleDateString('tr-TR');
+            saveToFirebase(orders);
+        }
+
+        function calculateStockDays(g) {
+            if (!g) return { text: '0 Gün', days: 0 };
+            const d = new Date(formatDateISO(g));
+            if (Number.isNaN(d.getTime())) return { text: '0 Gün', days: 0 };
+            const diff = Math.floor((new Date() - d) / 86400000);
+            return diff < 0 ? { text: '0 Gün', days: 0 } : { text: `${diff} Gün`, days: diff };
+        }
+
+        function toggleStockDaySort() { stockSortDirection = (stockSortDirection + 1) % 3; filterOrders(); }
+
+        function buildMailContentFromOrders(list) {
+            let grp = {};
+            list.forEach(o => {
+                const p = o.aracPlakasi || 'PLAKASIZ';
+                if (!grp[p]) grp[p] = { danisman: o.danisman || 'Danışman', parcalar: [] };
+                grp[p].parcalar.push(o);
+            });
+            const fDate = document.getElementById('filterGelisTarihi')?.value;
+            const tMetni = fDate ? formatDateTR(fDate) : (list[0]?.gelisTarihi || list[0]?.siparisTarihi || new Date().toLocaleDateString('tr-TR'));
+            let icerik = "", idx = 0;
+            for (let p in grp) {
+                if (idx++ > 0) icerik += "\n\n";
+                icerik += `Sayın ${grp[p].danisman},\n${p} plakalı aracın parça stok girişi yapılmıştır:\n`;
+                const sList = [...grp[p].parcalar.filter(x => x.stokDurumu !== 'Geldi' && x.stokDurumu !== 'Stokta Mevcut'), ...grp[p].parcalar.filter(x => x.stokDurumu === 'Geldi' || x.stokDurumu === 'Stokta Mevcut')];
+                sList.forEach((o, i) => {
+                    const line = `${i + 1}. Parça No: ${o.parcaNumarasi || '-'} | Adet: ${o.adet || 1} | Açıklama: ${o.parcaAciklamasi || '-'}`;
+                    icerik += (o.stokDurumu !== 'Geldi' && o.stokDurumu !== 'Stokta Mevcut') ? `[SİPARİŞİ BEKLENİYOR] ${line}\n` : `${line}\n`;
+                });
+            }
+            return { konu: `${tMetni} Sipariş Kabul`, icerik: icerik.trimEnd() };
+        }
+
+        function openOutlook365Compose(konu, icerik) {
+            if (navigator.clipboard) navigator.clipboard.writeText(icerik).catch(() => {});
+            const clean = icerik.replace(/[^\x00-\x7FğüşöçıİĞÜŞÖÇ\n\r]/g, "");
+            const url = `https://outlook.office.com/mail/deeplink/compose?subject=${encodeURIComponent(konu)}&body=${encodeURIComponent(clean)}`;
+            window.open(url.length > 1800 ? `https://outlook.office.com/mail/deeplink/compose?subject=${encodeURIComponent(konu)}&body=${encodeURIComponent('Liste panoya kopyalandı, Ctrl+V ile yapıştırın.')}` : url, '_blank');
+        }
+
+        function sendOutlookMail(id) {
+            const cIds = Array.from(document.querySelectorAll('.row-checkbox:checked')).map(c => c.value);
+            const target = (cIds.length && cIds.includes(id)) ? orders.filter(o => cIds.includes(o.id)) : orders.filter(o => o.id === id);
+            if (!target.length) return;
+            const m = buildMailContentFromOrders(target);
+            openOutlook365Compose(m.konu, m.icerik);
+        }
+
+        function sendSelectedMail() {
+            const cIds = Array.from(document.querySelectorAll('.row-checkbox:checked')).map(c => c.value);
+            if (!cIds.length) return alert('Lütfen satır seçin.');
+            const m = buildMailContentFromOrders(orders.filter(o => cIds.includes(o.id)));
+            openOutlook365Compose(m.konu, m.icerik);
+        }
+
+        function renderTable(data = orders) {
+            filteredOrdersCache = data;
+            const tbody = document.getElementById('orderTableBody');
+            tbody.innerHTML = '';
+            if (!data.length) {
+                tbody.innerHTML = `<tr><td colspan="16" class="text-center py-6 text-slate-500 font-semibold">Kayıt bulunamadı.</td></tr>`;
+                document.getElementById('recordCount').innerText = 'Toplam: 0 kayıt';
+                return;
+            }
+            let sData = [...data];
+            if (stockSortDirection === 1) sData.sort((a, b) => calculateStockDays(b.gelisTarihi).days - calculateStockDays(a.gelisTarihi).days);
+            if (stockSortDirection === 2) sData.sort((a, b) => calculateStockDays(a.gelisTarihi).days - calculateStockDays(b.gelisTarihi).days);
+
+            sData.forEach(o => {
+                const sc = calculateStockDays(o.gelisTarihi);
+                const stStyle = (o.stokDurumu === 'Geldi' || o.stokDurumu === 'Stokta Mevcut') ? 'bg-emerald-300 font-semibold' : (o.stokDurumu === 'Backorder' ? 'bg-amber-400 font-bold' : (o.stokDurumu === 'Sipariş' ? 'bg-rose-600 text-white font-black' : (o.stokDurumu === 'Başka Bayi' ? 'bg-purple-300 font-bold' : 'bg-white')));
+                const sbClass = sc.days >= 2 ? 'text-white bg-rose-700 font-black' : (sc.days > 0 ? 'text-emerald-950 bg-emerald-400 font-black' : 'text-slate-700 bg-slate-200 font-bold');
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-100 border-b border-slate-300 bg-white';
+                tr.innerHTML = `
+                    <td class="py-2 px-3 text-center"><input type="checkbox" value="${o.id}" class="row-checkbox rounded cursor-pointer"></td>
+                    <td class="py-2 px-3"><select onchange="updateField('${o.id}','bolum',this.value)" class="text-xs border rounded px-1.5 py-1 font-bold text-blue-900"><option value="Mekanik" ${o.bolum==='Mekanik'?'selected':''}>Mekanik</option><option value="Kaporta" ${o.bolum==='Kaporta'?'selected':''}>Kaporta</option></select></td>
+                    <td class="py-2 px-3"><input type="text" value="${o.danisman||''}" onchange="updateField('${o.id}','danisman',this.value)" class="text-xs border rounded px-1.5 py-1 w-28 font-bold"></td>
+                    <td class="py-2 px-3"><input type="text" value="${o.aracPlakasi||''}" onchange="updateField('${o.id}','aracPlakasi',this.value.toUpperCase())" class="text-xs font-mono font-black text-blue-900 border rounded px-1.5 py-1 w-24 uppercase"></td>
+                    <td class="py-2.5 px-3 font-mono font-black">${o.parcaNumarasi||'-'}</td>
+                    <td class="py-2 px-3 text-center"><input type="number" min="1" value="${o.adet||1}" onchange="updateField('${o.id}','adet',parseInt(this.value)||1)" class="text-xs font-black border rounded px-1.5 py-1 bg-slate-100 w-16 text-center"></td>
+                    <td class="py-2.5 px-3"><input type="text" value="${o.parcaAciklamasi||''}" onchange="updateField('${o.id}','parcaAciklamasi',this.value)" class="text-xs border rounded px-1.5 py-1 w-full font-bold"></td>
+                    <td class="py-2 px-3"><div class="flex flex-col gap-1"><select onchange="updateOrderType('${o.id}',this.value)" class="text-xs border rounded px-1.5 py-1 w-32 font-bold"><option value="" ${!o.siparisTipi?'selected':''}>Seçiniz...</option><option value="Stokta Mevcut" ${o.siparisTipi==='Stokta Mevcut'?'selected':''}>Stokta Mevcut</option><option value="Normal" ${o.siparisTipi==='Normal'?'selected':''}>Normal</option><option value="Acil" ${o.siparisTipi==='Acil'?'selected':''}>Acil</option><option value="Söz Verme" ${o.siparisTipi==='Söz Verme'?'selected':''}>Söz Verme</option><option value="Anahtar" ${o.siparisTipi==='Anahtar'?'selected':''}>Anahtar</option><option value="Başka Bayi" ${o.siparisTipi==='Başka Bayi'?'selected':''}>Başka Bayi</option></select>${o.siparisTipi==='Başka Bayi'?`<input type="text" value="${o.bayiAdi||''}" onchange="updateField('${o.id}','bayiAdi',this.value)" placeholder="Bayi adı..." class="text-[11px] border border-purple-500 rounded px-1.5 py-0.5 bg-purple-50 w-32 font-bold">`:''}</div></td>
+                    <td class="py-2.5 px-3"><select onchange="handleTableStatusChange('${o.id}',this.value)" class="text-xs border rounded px-1.5 py-1 w-28 font-bold ${stStyle}"><option value="" ${!o.stokDurumu?'selected':''}>Seçiniz...</option><option value="Stokta Mevcut" ${o.stokDurumu==='Stokta Mevcut'?'selected':''}>Stokta Mevcut</option><option value="Sipariş" ${o.stokDurumu==='Sipariş'?'selected':''}>Sipariş</option><option value="Geldi" ${o.stokDurumu==='Geldi'?'selected':''}>Geldi</option><option value="Backorder" ${o.stokDurumu==='Backorder'?'selected':''}>Backorder</option><option value="Başka Bayi" ${o.stokDurumu==='Başka Bayi'?'selected':''}>Başka Bayi</option></select></td>
+                    <td class="py-2 px-3"><input type="date" value="${formatDateISO(o.siparisTarihi)||''}" onchange="updateField('${o.id}','siparisTarihi',formatDateTR(this.value))" class="text-xs border rounded px-1.5 py-1 font-mono w-32 font-bold"></td>
+                    <td class="py-2 px-3"><input type="date" value="${formatDateISO(o.gelisTarihi)||''}" onchange="updateField('${o.id}','gelisTarihi',formatDateTR(this.value))" class="text-xs border rounded px-1.5 py-1 font-mono w-32 font-bold"></td>
+                    <td class="py-2.5 px-3 text-center"><span class="px-2 py-1 rounded text-xs ${sbClass}">${sc.text}</span></td>
+                    <td class="py-2 px-3"><input type="text" value="${o.siparisNumarasi||''}" onchange="updateField('${o.id}','siparisNumarasi',this.value)" class="text-xs border rounded px-1.5 py-1 w-32 font-mono font-bold"></td>
+                    <td class="py-2 px-3"><input type="text" value="${o.aciklama||''}" onchange="updateField('${o.id}','aciklama',this.value)" class="text-xs border rounded px-1.5 py-1 w-36 font-bold"></td>
+                    <td class="py-2.5 px-3 text-center font-bold bg-amber-200">${o.guncelleyen||'-'}</td>
+                    <td class="py-2 px-3 text-center flex justify-center gap-2"><button onclick="sendOutlookMail('${o.id}')" class="bg-blue-700 text-white text-xs font-bold px-2.5 py-1 rounded">Mail</button><button onclick="deleteSingleOrder('${o.id}')" class="text-rose-700 p-1"><i class="fa-solid fa-trash-can"></i></button></td>
+                `;
+                tbody.appendChild(tr);
+            });
+            document.getElementById('recordCount').innerText = `Toplam: ${data.length} kayıt`;
+            setTimeout(syncScrollbars, 50);
+        }
+
+        function handleOtsSubmit(e) {
+            e.preventDefault();
+            const d = { danisman: document.getElementById('otsDanisman').value.trim(), plaka: document.getElementById('otsPlaka').value.trim().toUpperCase(), parcaNo: document.getElementById('otsParcaNo').value.trim().toUpperCase(), adet: parseInt(document.getElementById('otsAdet').value) || 1, parcaAciklamasi: document.getElementById('otsParcaAciklamasi').value.trim() || '-', stokDurumu: '-', randevuTarihi: '', aciklama: '', guncelleyen: BILGISAYAR_KULLANICISI };
+            otsRef.child('ots_' + Date.now()).set(d);
+            document.getElementById('otsForm').reset(); document.getElementById('otsAdet').value = '1';
+        }
+        function updateOtsField(id, f, v) { const it = otsOrders.find(x => x.id === id); if (it) { it[f] = v; otsRef.child(id).update({ [f]: v, guncelleyen: BILGISAYAR_KULLANICISI }); } }
+        function toggleSelectAllOts(cb) { document.querySelectorAll('.ots-row-checkbox').forEach(x => x.checked = cb.checked); }
+        function renderOtsTable() {
+            const tbody = document.getElementById('otsTableBody'); tbody.innerHTML = '';
+            if (!otsOrders.length) { tbody.innerHTML = `<tr><td colspan="10" class="text-center py-6 text-slate-500">Kayıt yok.</td></tr>`; return; }
+            otsOrders.forEach(i => {
+                const tr = document.createElement('tr'); tr.className = 'border-b bg-white';
+                tr.innerHTML = `<td class="py-2.5 px-3 text-center"><input type="checkbox" value="${i.id}" class="ots-row-checkbox"></td><td class="py-2.5 px-3 font-bold">${i.danisman||'-'}</td><td class="py-2.5 px-3 font-mono font-black text-purple-900">${i.plaka||'-'}</td><td class="py-2.5 px-3 font-mono font-black">${i.parcaNo||'-'}</td><td class="py-2.5 px-3 text-center font-black">${i.adet||1}</td><td class="py-2.5 px-3 font-bold">${i.parcaAciklamasi||'-'}</td><td class="py-2 px-3"><select onchange="updateOtsField('${i.id}','stokDurumu',this.value)" class="text-xs border rounded px-1.5 py-1 font-bold"><option value="-" ${i.stokDurumu==='-'?'selected':''}>Seçiniz...</option><option value="Stokta Mevcut" ${i.stokDurumu==='Stokta Mevcut'?'selected':''}>Stokta Mevcut</option><option value="Siparişte" ${i.stokDurumu==='Siparişte'?'selected':''}>Siparişte</option></select></td><td class="py-2 px-3"><input type="date" value="${formatDateISO(i.randevuTarihi)||''}" onchange="updateOtsField('${i.id}','randevuTarihi',formatDateTR(this.value))" class="text-xs border rounded px-1.5 py-1 font-mono w-32 font-bold"></td><td class="py-2 px-3"><input type="text" value="${i.aciklama||''}" onchange="updateOtsField('${i.id}','aciklama',this.value)" class="text-xs border rounded px-1.5 py-1 w-36"></td><td class="py-2.5 px-3 text-center"><button onclick="deleteOtsItem('${i.id}')" class="text-rose-700"><i class="fa-solid fa-trash-can"></i></button></td>`;
+                tbody.appendChild(tr);
+            });
+        }
+        function deleteOtsItem(id) { if (confirm('Silinecek?')) otsRef.child(id).remove(); }
+
+        function renderDeletedTable() {
+            const tbody = document.getElementById('deletedTableBody'); tbody.innerHTML = '';
+            if (!deletedOrders.length) { tbody.innerHTML = `<tr><td colspan="8" class="text-center py-6 text-slate-500">Arşiv boş.</td></tr>`; return; }
+            [...deletedOrders].reverse().forEach(it => {
+                const tr = document.createElement('tr'); tr.className = 'border-b bg-white';
+                tr.innerHTML = `<td class="py-2.5 px-3 text-center"><button onclick="permanentlyDeleteSingle('${it.id}')" class="text-rose-700 font-bold px-2 py-1 bg-rose-50 rounded border border-rose-300">Kalıcı Sil</button></td><td class="py-2.5 px-3 font-bold">${it.bolum||'-'}</td><td class="py-2.5 px-3 font-bold">${it.danisman||'-'}</td><td class="py-2.5 px-3 font-mono font-black">${it.aracPlakasi||'-'}</td><td class="py-2.5 px-3 font-mono font-black">${it.parcaNumarasi||'-'}</td><td class="py-2.5 px-3 text-center">${it.adet||1}</td><td class="py-2.5 px-3">${it.parcaAciklamasi||'-'}</td><td class="py-2.5 px-3 font-mono text-rose-900">${it.silinmeZamani||'-'}</td>`;
+                tbody.appendChild(tr);
+            });
+        }
+        function toggleSelectAll(cb) { document.querySelectorAll('.row-checkbox').forEach(x => x.checked = cb.checked); }
+        function permanentlyDeleteSingle(id) { if (confirm('Kalıcı olarak silinecek?')) deletedRef.child(id).remove(); }
+        function clearEntireDeletedArchive() { if (deletedOrders.length && confirm('Tüm arşiv kalıcı silinecek?')) deletedRef.remove(); }
+
+        function archiveAndDelete(ids) {
+            const now = new Date();
+            const zStr = now.toLocaleDateString('tr-TR') + ' ' + now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+            ids.forEach(id => {
+                const o = orders.find(x => x.id === id);
+                if (o) deletedRef.child('del_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5)).set({ ...o, silinmeZamani: zStr, silenKullanici: BILGISAYAR_KULLANICISI });
+            });
+            saveToFirebase(orders.filter(o => !ids.includes(o.id)));
+        }
+        function deleteSelected() { const ids = Array.from(document.querySelectorAll('.row-checkbox:checked')).map(c => c.value); if (ids.length && confirm(`${ids.length} kayıt arşive taşınacak?`)) archiveAndDelete(ids); }
+        function deleteSingleOrder(id) { if (confirm('Arşive taşınacak?')) archiveAndDelete([id]); }
+        function updateField(id, f, v) { const o = orders.find(x => x.id === id); if (o) { o[f] = v; o.guncelleyen = BILGISAYAR_KULLANICISI; saveToFirebase(orders); } }
+
+        function openArrivalModal() { document.getElementById('arrivalPasteArea').value = ''; document.getElementById('arrivalModal').classList.remove('hidden'); }
+        function closeArrivalModal() { document.getElementById('arrivalModal').classList.add('hidden'); }
+        function processArrivalUpdate() {
+            const raw = document.getElementById('arrivalPasteArea').value.trim();
+            if (!raw) return;
+            const codes = raw.split(/\r?\n/).map(l => l.trim().split(/[\t,;\s]+/)[0]?.toUpperCase()).filter(Boolean);
+            const today = new Date().toLocaleDateString('tr-TR');
+            let cnt = 0, skip = [];
+            codes.forEach(c => {
+                const m = orders.filter(o => o.parcaNumarasi && o.parcaNumarasi.toUpperCase() === c && o.stokDurumu !== 'Geldi' && o.stokDurumu !== 'Stokta Mevcut');
+                if (m.length === 1) { m[0].stokDurumu = 'Geldi'; m[0].gelisTarihi = today; if (!m[0].siparisTarihi) m[0].siparisTarihi = today; m[0].guncelleyen = BILGISAYAR_KULLANICISI; cnt++; }
+                else if (m.length > 1) skip.push(`${c} (${m.map(x => x.aracPlakasi).join(', ')})`);
+            });
+            saveToFirebase(orders); closeArrivalModal();
+            alert(`${cnt} parça Geldi yapıldı.` + (skip.length ? `\n\nÇakışanlar atlandı:\n${skip.join('\n')}` : ''));
+        }
+
+        function handleSingleSubmit(e) {
+            e.preventDefault();
+            const d = document.getElementById('singleDanisman').value.trim(), p = document.getElementById('singlePlaka').value.trim().toUpperCase(), pn = document.getElementById('singleParcaNo').value.trim().toUpperCase(), a = document.getElementById('singleAdet').value.trim();
+            if (!d || !p || !pn || !a) return alert('Zorunlu alanları doldurun!');
+            if (orders.find(o => o.aracPlakasi === p && o.parcaNumarasi === pn && o.stokDurumu !== 'Geldi' && o.stokDurumu !== 'Stokta Mevcut')) return alert('Bu parça bu plaka için zaten siparişte!');
+            activeSaveMode = 'single'; document.getElementById('deptModal').classList.remove('hidden');
+        }
+        function openDepartmentModal(m) {
+            if (!document.getElementById('bulkDanisman').value.trim() || !document.getElementById('bulkPlaka').value.trim() || !document.getElementById('excelPasteArea').value.trim()) return alert('Danışman, Plaka ve Excel listesini doldurun!');
+            activeSaveMode = m; document.getElementById('deptModal').classList.remove('hidden');
+        }
+        function closeDepartmentModal() { document.getElementById('deptModal').classList.add('hidden'); }
+
+        function confirmDepartmentSelection(bolum) {
+            closeDepartmentModal();
+            const today = new Date().toLocaleDateString('tr-TR');
+            if (activeSaveMode === 'single') {
+                let st = document.getElementById('singleSiparisTipi').value;
+                const sd = document.getElementById('singleStokDurumu').value;
+                if (sd === 'Stokta Mevcut') st = 'Stokta Mevcut';
+                orders.unshift({
+                    bolum, danisman: document.getElementById('singleDanisman').value.trim(), aracPlakasi: document.getElementById('singlePlaka').value.trim().toUpperCase(), parcaNumarasi: document.getElementById('singleParcaNo').value.trim().toUpperCase(), adet: parseInt(document.getElementById('singleAdet').value) || 1, parcaAciklamasi: document.getElementById('singleAciklama').value.trim() || '-', siparisTipi: st, bayiAdi: st === 'Başka Bayi' ? document.getElementById('singleBayiAdi').value.trim() : '', stokDurumu: sd, siparisTarihi: (st && sd) ? today : '', gelisTarihi: sd === 'Geldi' ? today : '', siparisNumarasi: '', aciklama: '', guncelleyen: BILGISAYAR_KULLANICISI
+                });
+                saveToFirebase(orders);
+                document.getElementById('singleForm').reset(); toggleSingleBayiInput('');
+            } else {
+                const d = document.getElementById('bulkDanisman').value.trim(), p = document.getElementById('bulkPlaka').value.trim().toUpperCase();
+                let nItems = [];
+                document.getElementById('excelPasteArea').value.split(/\r?\n/).forEach(l => {
+                    if (!l.trim()) return;
+                    let c = l.split('\t').map(x => x.trim()).filter(Boolean);
+                    if (c.length < 2) c = l.split(/\s+/).map(x => x.trim()).filter(Boolean);
+                    if (c[0]) {
+                        let q = 1, ac = '-';
+                        if (c[1] && !isNaN(parseFloat(c[1].replace(',', '.')))) { q = Math.max(1, Math.floor(parseFloat(c[1].replace(',', '.')))); ac = c.slice(2).join(' ') || '-'; }
+                        else ac = c.slice(1).join(' ') || '-';
+                        nItems.push({ bolum, danisman: d, aracPlakasi: p, parcaNumarasi: c[0].toUpperCase(), adet: q, parcaAciklamasi: ac, siparisTipi: '', bayiAdi: '', stokDurumu: '', siparisTarihi: '', gelisTarihi: '', siparisNumarasi: '', aciklama: '', guncelleyen: BILGISAYAR_KULLANICISI });
+                    }
+                });
+                if (nItems.length) { orders = [...nItems, ...orders]; saveToFirebase(orders); document.getElementById('bulkDanisman').value = ''; document.getElementById('bulkPlaka').value = ''; document.getElementById('excelPasteArea').value = ''; }
+            }
+        }
+
+        function clearDateFilter() { document.getElementById('filterGelisTarihi').value = ''; filterOrders(); }
+        function filterOrders() {
+            const q = (document.getElementById('searchInput')?.value || '').toLowerCase();
+            const dp = document.getElementById('filterDepartment')?.value || '';
+            const st = document.getElementById('filterStatus')?.value || '';
+            const gt = document.getElementById('filterGelisTarihi')?.value ? formatDateTR(document.getElementById('filterGelisTarihi').value) : '';
+            renderTable(orders.filter(o => {
+                const mq = !q || [o.bolum, o.aracPlakasi, o.parcaNumarasi, o.parcaAciklamasi, o.danisman, o.bayiAdi, o.siparisNumarasi, o.aciklama].some(v => v && String(v).toLowerCase().includes(q));
+                const md = !dp || o.bolum === dp;
+                const ms = st === 'EXPLICIT_EMPTY' ? (!o.stokDurumu) : (!st || o.stokDurumu === st);
+                const mg = !gt || (o.gelisTarihi && formatDateTR(o.gelisTarihi) === gt);
+                return mq && md && ms && mg;
+            }));
+        }
+
+        function resetData() { if (confirm('Tüm veriler sıfırlanacak. Emin misiniz?')) { ordersRef.remove(); otsRef.remove(); location.reload(); } }
+        function exportActiveToCSV() {
+            if (!filteredOrdersCache.length) return alert('Kayıt yok.');
+            let csv = "\uFEFFBölüm;Danışman;Plaka;Parça No;Adet;Açıklama;Sipariş Tipi;Stok Durumu;Sipariş Tarihi;Geliş Tarihi;Sipariş No;Not\n";
+            filteredOrdersCache.forEach(o => csv += `"${o.bolum||''}";"${o.danisman||''}";"${o.aracPlakasi||''}";"${o.parcaNumarasi||''}";${o.adet||1};"${o.parcaAciklamasi||''}";"${o.siparisTipi||''}";"${o.stokDurumu||''}";"${o.siparisTarihi||''}";"${o.gelisTarihi||''}";"${o.siparisNumarasi||''}";"${o.aciklama||''}"\n`);
+            const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })); a.download = 'Kutay_Fethiye_Rapor.csv'; a.click();
+        }
+        function exportDeletedToCSV() {
+            if (!deletedOrders.length) return alert('Arşiv boş.');
+            let csv = "\uFEFFBölüm;Danışman;Plaka;Parça No;Adet;Açıklama;Silinme Zamanı\n";
+            deletedOrders.forEach(o => csv += `"${o.bolum||''}";"${o.danisman||''}";"${o.aracPlakasi||''}";"${o.parcaNumarasi||''}";${o.adet||1};"${o.parcaAciklamasi||''}";"${o.silinmeZamani||''}"\n`);
+            const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' })); a.download = 'Silinenler_Arsiv.csv'; a.click();
+        }
+        window.addEventListener('resize', syncScrollbars);
+    </script>
+</body>
+</html>

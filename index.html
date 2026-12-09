@@ -6,42 +6,17 @@
     <title>Kutay Fethiye - Yönetici Paneli</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    
-    <!-- Firebase SDK -->
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
-    <!-- Mobil Barkod Okuyucu SDK -->
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
-
     <style>
         .custom-scrollbar::-webkit-scrollbar { height: 10px; width: 10px; }
         .custom-scrollbar::-webkit-scrollbar-track { background: #cbd5e1; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: #2563eb; border-radius: 5px; }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #1d4ed8; }
-        
-        .sticky-scroll-bar {
-            position: sticky;
-            bottom: 0;
-            z-index: 20;
-            background: #ffffff;
-            border-top: 2px solid #2563eb;
-            box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.1);
-        }
-        input:read-only { background-color: #f1f5f9; color: #0f172a; cursor: not-allowed; }
-
-        tr.active-row-highlight {
-            background-color: #cbd5e1 !important;
-            outline: 2px solid #2563eb;
-        }
-
-        @keyframes alertPulse {
-            0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); }
-            70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
-        }
-        .urgent-alert-box {
-            animation: alertPulse 2s infinite;
-        }
+        .sticky-scroll-bar { position: sticky; bottom: 0; z-index: 20; background: #fff; border-top: 2px solid #2563eb; box-shadow: 0 -4px 6px -1px rgba(0,0,0,0.1); }
+        tr.active-row-highlight { background-color: #cbd5e1 !important; outline: 2px solid #2563eb; }
+        @keyframes alertPulse { 0% { box-shadow: 0 0 0 0 rgba(220,38,38,0.7); } 70% { box-shadow: 0 0 0 10px rgba(220,38,38,0); } 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0); } }
+        .urgent-alert-box { animation: alertPulse 2s infinite; }
     </style>
 </head>
 <body class="bg-slate-100 min-h-screen text-slate-900 font-sans pb-12">
@@ -51,26 +26,170 @@
     <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
         <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row justify-between items-center gap-3">
             <div class="flex items-center gap-3">
-                <div class="bg-blue-700 p-2.5 rounded-lg shadow-inner">
-                    <i class="fa-solid fa-car-wrench text-xl text-white"></i>
-                </div>
+                <div class="bg-blue-700 p-2.5 rounded-lg shadow-inner"><i class="fa-solid fa-car-wrench text-xl text-white"></i></div>
                 <div>
                     <h1 class="text-lg font-bold tracking-tight flex items-center gap-2">
-                        Kutay Fethiye - <span id="panelTitleName">Yönetici</span> 
-                        <span id="onlineStatus" class="text-xs font-bold text-amber-400 ml-1"><i class="fa-solid fa-circle text-[8px] animate-pulse"></i> Online Bağlanıyor...</span>
+                        Kutay Fethiye - <span id="panelTitleName">Yönetici</span>
+                        <span id="onlineStatus" class="text-xs font-bold text-amber-400 ml-1"><i class="fa-solid fa-circle text-[8px] animate-pulse"></i> Bağlanıyor...</span>
                     </h1>
                     <p class="text-xs text-slate-300 font-semibold">Oto Parça Takip ve Yönetim Sistemi</p>
                 </div>
             </div>
             <div class="flex items-center gap-3">
-                <button onclick="exportActiveToCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm">
-                    <i class="fa-solid fa-file-excel"></i> Excel'e Aktar (CSV)
-                </button>
-                <button onclick="resetData()" class="bg-rose-900 hover:bg-rose-950 text-slate-100 text-xs font-bold px-3 py-2 rounded-lg transition border border-rose-800">
-                    <i class="fa-solid fa-rotate-right mr-1"></i> Verileri Sıfırla
-                </button>
+                <button onclick="exportActiveToCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm"><i class="fa-solid fa-file-excel"></i> Excel'e Aktar (CSV)</button>
+                <button onclick="resetData()" class="bg-rose-900 hover:bg-rose-950 text-slate-100 text-xs font-bold px-3 py-2 rounded-lg transition border border-rose-800"><i class="fa-solid fa-rotate-right mr-1"></i> Verileri Sıfırla</button>
             </div>
         </div>
     </header>
 
-    <main class="max-w-[98%] mx-auto px-2 py-6 space-y-
+    <main class="max-w-[98%] mx-auto px-2 py-6 space-y-6">
+        <div class="flex justify-between items-center border-b border-slate-300 pb-2 flex-wrap gap-2">
+            <div class="flex gap-2 flex-wrap">
+                <button id="tabBtnActive" onclick="switchTab('active')" class="bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-lg shadow transition flex items-center gap-2"><i class="fa-solid fa-list-check"></i> Aktif Siparişler ve Takip</button>
+                <button id="tabBtnWaybill" onclick="switchTab('waybill')" class="bg-slate-300 text-slate-800 hover:bg-slate-400 text-xs font-bold px-4 py-2.5 rounded-lg transition flex items-center gap-2"><i class="fa-solid fa-barcode"></i> İrsaliye Kabul <span id="waybillBadge" class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded-full ml-1">0</span></button>
+                <button id="tabBtnDeleted" onclick="switchTab('deleted')" class="bg-slate-300 text-slate-800 hover:bg-slate-400 text-xs font-bold px-4 py-2.5 rounded-lg transition flex items-center gap-2"><i class="fa-solid fa-trash-arrow-up"></i> Silinen Kayıtlar Arşivi <span id="deletedBadge" class="bg-rose-700 text-white text-[10px] px-1.5 py-0.5 rounded-full ml-1">0</span></button>
+            </div>
+            <div>
+                <button id="tabBtnOts" onclick="switchTab('ots')" class="bg-slate-300 text-slate-800 hover:bg-slate-400 text-xs font-bold px-4 py-2.5 rounded-lg transition flex items-center gap-2"><i class="fa-solid fa-clipboard-list"></i> OTS <span id="otsBadge" class="bg-purple-700 text-white text-[10px] px-1.5 py-0.5 rounded-full ml-1">0</span></button>
+            </div>
+        </div>
+
+        <!-- AKTİF SİPARİŞLER -->
+        <div id="sectionActive" class="space-y-6">
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 lg:p-5 space-y-4">
+                <div class="flex justify-between items-center border-b border-slate-200 pb-3">
+                    <h2 class="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2"><i class="fa-solid fa-plus-circle text-blue-700"></i> Sipariş Ekleme Modülü</h2>
+                    <div class="flex bg-slate-200 p-1 rounded-lg gap-1">
+                        <button id="btnSingleMode" onclick="switchMode('single')" class="px-3 py-1.5 text-xs font-bold rounded-md bg-white text-blue-700 shadow-sm transition"><i class="fa-solid fa-cube mr-1"></i> Tek Parça Ekle</button>
+                        <button id="btnBulkMode" onclick="switchMode('bulk')" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-700 hover:text-slate-900 transition"><i class="fa-solid fa-cubes mr-1"></i> Çoklu (Excel) Yapıştır</button>
+                    </div>
+                </div>
+
+                <form id="singleForm" onsubmit="handleSingleSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                    <div class="lg:col-span-2">
+                        <label class="block text-[11px] font-black text-amber-900 mb-1">1. Danışman (Zorunlu)</label>
+                        <input type="text" id="singleDanisman" list="danismanList" placeholder="Örn: Ahmet" class="w-full text-xs font-semibold border border-amber-500 rounded-md p-2 text-slate-900 capitalize bg-amber-50/60">
+                        <datalist id="danismanList"></datalist>
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label class="block text-[11px] font-black text-amber-900 mb-1">2. Plaka (Zorunlu)</label>
+                        <input type="text" id="singlePlaka" placeholder="48ABC123" class="w-full text-xs font-bold border border-amber-500 rounded-md p-2 text-slate-900 uppercase bg-amber-50/60">
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label class="block text-[11px] font-black text-slate-900 mb-1">3. Parça Numarası</label>
+                        <input type="text" id="singleParcaNo" required placeholder="OEM Kodu" class="w-full text-xs font-bold border border-slate-300 rounded-md p-2 text-slate-900 uppercase">
+                    </div>
+                    <div class="lg:col-span-1">
+                        <label class="block text-[11px] font-black text-amber-900 mb-1">4. Adet (Zorunlu)</label>
+                        <input type="number" id="singleAdet" min="1" placeholder="1" class="w-full text-xs font-bold border border-amber-500 rounded-md p-2 text-slate-900 bg-amber-50/60">
+                    </div>
+                    <div class="lg:col-span-3">
+                        <label class="block text-[11px] font-black text-slate-900 mb-1">5. Parça Açıklaması</label>
+                        <input type="text" id="singleAciklama" placeholder="Açıklama" class="w-full text-xs font-semibold border border-slate-300 rounded-md p-2 text-slate-900">
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label class="block text-[11px] font-black text-slate-900 mb-1">6. Sipariş Tipi</label>
+                        <select id="singleSiparisTipi" onchange="toggleSingleBayiInput(this.value)" class="w-full text-xs font-semibold border border-slate-300 rounded-md p-2 bg-white text-slate-900">
+                            <option value="">Seçiniz...</option>
+                            <option value="Stokta Mevcut">Stokta Mevcut</option>
+                            <option value="Normal">Normal</option>
+                            <option value="Acil">Acil</option>
+                            <option value="Söz Verme">Söz Verme</option>
+                            <option value="Anahtar">Anahtar</option>
+                            <option value="Başka Bayi">Başka Bayi</option>
+                        </select>
+                        <input type="text" id="singleBayiAdi" placeholder="Bayi adı yazınız..." class="hidden mt-1.5 w-full text-xs font-bold border border-purple-500 rounded-md p-1.5 bg-purple-50 text-purple-950">
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label class="block text-[11px] font-black text-slate-900 mb-1">7. Stok Durumu</label>
+                        <select id="singleStokDurumu" onchange="handleSingleStatusChange(this.value)" class="w-full text-xs font-semibold border border-slate-300 rounded-md p-2 bg-white text-slate-900">
+                            <option value="">Seçiniz...</option>
+                            <option value="Stokta Mevcut">Stokta Mevcut</option>
+                            <option value="Sipariş">Sipariş</option>
+                            <option value="Geldi">Geldi</option>
+                            <option value="Backorder">Backorder</option>
+                            <option value="Başka Bayi">Başka Bayi</option>
+                        </select>
+                    </div>
+                    <div class="lg:col-span-10 flex justify-end items-end">
+                        <button type="submit" class="bg-blue-700 hover:bg-blue-800 text-white font-bold px-6 py-2 text-xs rounded-md shadow transition flex items-center gap-1.5"><i class="fa-solid fa-plus"></i> Tek Parçayı Kaydet</button>
+                    </div>
+                </form>
+
+                <div id="bulkContainer" class="hidden space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-amber-100/70 p-3 rounded-lg border border-amber-400">
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-900 mb-1">1. Danışman Giriniz (Zorunlu)</label>
+                            <input type="text" id="bulkDanisman" list="danismanList" placeholder="Örn: Ahmet Yılmaz" class="w-full text-xs font-semibold border border-amber-500 rounded-md p-2 bg-white text-slate-900 capitalize">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-black text-slate-900 mb-1">2. Araç Plakası Giriniz (Zorunlu)</label>
+                            <input type="text" id="bulkPlaka" placeholder="Örn: 48ABC123" class="w-full text-xs font-bold border border-amber-500 rounded-md p-2 uppercase bg-white text-slate-900">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-900 mb-1">Excel'den Kopyaladığınız Hücreleri Yapıştırın: (Parça No | Adet | Açıklama)</label>
+                        <textarea id="excelPasteArea" rows="4" placeholder="140550667R	1,00	EGR INTERCOOLER ÇIKIŞ BORUSU A" class="w-full p-3 text-xs border border-slate-300 rounded-lg font-mono bg-slate-900 text-emerald-400 font-bold"></textarea>
+                    </div>
+                    <div class="flex justify-end">
+                        <button onclick="openDepartmentModal('bulk')" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-6 py-2 text-xs rounded-md shadow transition flex items-center gap-1.5"><i class="fa-solid fa-layer-group"></i> Çoklu Parçaları Yükle ve Kaydet</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <div class="relative w-full sm:w-80">
+                    <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-500"><i class="fa-solid fa-search"></i></span>
+                    <input type="text" id="searchInput" oninput="filterOrders()" placeholder="Mekanik, Kaporta, plaka, parça no..." class="w-full pl-9 pr-4 py-2 text-xs font-semibold text-slate-900 border border-slate-300 rounded-lg">
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto justify-end flex-wrap">
+                    <button onclick="openArrivalModal()" class="bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold px-3 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm"><i class="fa-solid fa-file-arrow-down"></i> Excel ile Gelenleri Güncelle</button>
+                    <button onclick="sendSelectedMail()" class="bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold px-3 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm"><i class="fa-solid fa-envelope"></i> Seçilenlere Mail Gönder</button>
+                    <button onclick="deleteSelected()" class="bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold px-3 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm"><i class="fa-solid fa-trash-can"></i> Seçilenleri Tablodan Sil</button>
+                    <div class="flex items-center gap-1 bg-slate-100 border border-slate-300 rounded-lg px-2 py-1">
+                        <span class="text-[11px] font-black text-slate-800">Geliş Tarihi:</span>
+                        <input type="date" id="filterGelisTarihi" onchange="filterOrders()" class="text-xs bg-transparent font-mono font-bold text-slate-900">
+                        <button onclick="clearDateFilter()" class="text-rose-700 text-xs px-1"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <select id="filterDepartment" onchange="filterOrders()" class="text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white font-bold text-blue-800">
+                        <option value="">Tüm Bölümler</option>
+                        <option value="Mekanik">Mekanik</option>
+                        <option value="Kaporta">Kaporta</option>
+                    </select>
+                    <select id="filterStatus" onchange="filterOrders()" class="text-xs border border-slate-300 rounded-lg px-3 py-2 bg-white font-semibold text-slate-900">
+                        <option value="">Tüm Durumlar</option>
+                        <option value="EXPLICIT_EMPTY">Seçiniz (Sipariş Geçilmemiş)</option>
+                        <option value="Stokta Mevcut">Stokta Mevcut</option>
+                        <option value="Sipariş">Sipariş</option>
+                        <option value="Geldi">Geldi</option>
+                        <option value="Backorder">Backorder</option>
+                        <option value="Başka Bayi">Başka Bayi</option>
+                    </select>
+                    <span id="recordCount" class="text-xs font-bold text-blue-900 bg-blue-100 border border-blue-300 px-3 py-2 rounded-lg">Toplam: 0 kayıt</span>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 overflow-hidden">
+                <div id="tableScrollContainer" class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse whitespace-nowrap">
+                        <thead>
+                            <tr class="bg-slate-900 text-white text-[11px] uppercase tracking-wider font-bold">
+                                <th class="py-3 px-3 text-center"><input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)" class="rounded cursor-pointer"></th>
+                                <th class="py-3 px-3">1. Bölüm</th>
+                                <th class="py-3 px-3">2. Danışman</th>
+                                <th class="py-3 px-3">3. Araç Plakası</th>
+                                <th class="py-3 px-3">4. Parça Numarası</th>
+                                <th class="py-3 px-3 text-center">5. Adet</th>
+                                <th class="py-3 px-3">6. Parça Açıklaması</th>
+                                <th class="py-3 px-3">7. Sipariş Tipi</th>
+                                <th class="py-3 px-3">8. Stok Durumu</th>
+                                <th class="py-3 px-3">9. Sipariş Tarihi</th>
+                                <th class="py-3 px-3">10. Geliş Tarihi</th>
+                                <th class="py-3 px-3 text-center cursor-pointer" onclick="toggleStockDaySort()">11. Stok Gün <i id="sortIcon" class="fa-solid fa-sort ml-1"></i></th>
+                                <th class="py-3 px-3">12. Sipariş Numarası</th>
+                                <th class="py-3 px-3">13. Açıklama</th>
+                                <th class="py-3 px-3 text-center text-amber-400">14. İşlemi Yapan</th>
+                                <th class="py-3 px-3 text-center">İşlem / Mail</th>
+                            </tr>
+                        </thead>
+                        <tbody id="orderTableBody" class="divide-y divide-slate-3

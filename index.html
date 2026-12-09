@@ -2,340 +2,99 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Kutay Fethiye - Telefon Barkod Okutma</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kutay Fethiye - Yönetici Paneli</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-
-    <!-- Firebase SDK -->
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { height: 10px; width: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #cbd5e1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #2563eb; border-radius: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #1d4ed8; }
+        .sticky-scroll-bar { position: sticky; bottom: 0; z-index: 20; background: #ffffff; border-top: 2px solid #2563eb; box-shadow: 0 -4px 6px -1px rgba(0, 0, 0, 0.1); }
+        input:read-only { background-color: #f1f5f9; color: #0f172a; cursor: not-allowed; }
+        tr.active-row-highlight { background-color: #cbd5e1 !important; outline: 2px solid #2563eb; }
+        @keyframes alertPulse { 0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.7); } 70% { box-shadow: 0 0 0 10px rgba(220, 38, 38, 0); } 100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); } }
+        .urgent-alert-box { animation: alertPulse 2s infinite; }
+    </style>
 </head>
-<body class="bg-slate-100 min-h-screen text-slate-900 font-sans pb-8">
+<body class="bg-slate-100 min-h-screen text-slate-900 font-sans pb-12">
 
-    <header class="bg-slate-900 text-white px-4 py-3 shadow sticky top-0 z-20 flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-            <div class="bg-emerald-700 p-2 rounded-lg">
-                <i class="fa-solid fa-barcode text-base text-white"></i>
-            </div>
-            <div>
-                <h1 class="text-sm font-black tracking-tight">Kutay Fethiye - Barkod Kabul</h1>
-                <p id="baglantiDurumu" class="text-[11px] font-bold text-amber-300">Bağlantı Bekleniyor...</p>
-            </div>
-        </div>
-        <span id="aktifIrsaliyeRozet" class="text-xs font-mono font-black bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg">
-            İrsaliye Yok
-        </span>
-    </header>
+    <div id="adminAlertContainer" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
 
-    <main class="max-w-md mx-auto p-3 space-y-3">
-
-        <!-- Aktif İrsaliye Bilgi Bandı -->
-        <section id="aktifIrsaliyeBilgi" class="bg-amber-50 border border-amber-400 rounded-xl p-3 text-xs">
-            <div class="flex items-center justify-between">
-                <span class="font-black text-amber-950">Aktif İrsaliye:</span>
-                <span id="aktifIrsaliyeNo" class="font-mono font-black text-blue-900">-</span>
-            </div>
-            <div class="flex items-center justify-between mt-1">
-                <span class="font-semibold text-slate-700">İrsaliye Tarihi:</span>
-                <span id="aktifIrsaliyeTarih" class="font-mono font-bold text-slate-900">-</span>
-            </div>
-        </section>
-
-        <!-- 1. Kamera Görünümü -->
-        <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-3 space-y-2">
-            <div class="text-[11px] font-black text-slate-800 uppercase flex items-center justify-between">
-                <span><i class="fa-solid fa-video mr-1 text-blue-700"></i> 1. Kamera Görünümü</span>
-                <span id="kameraDurumMetni" class="text-[11px] font-semibold text-slate-500">Kapalı</span>
-            </div>
-            <div class="bg-black rounded-xl overflow-hidden border-2 border-slate-800">
-                <div id="reader" class="w-full min-h-[210px] bg-black flex items-center justify-center text-slate-400 text-xs p-3 text-center">
-                    Kamera kapalı. Başlatmak için alttaki butona basın.
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-700 p-2.5 rounded-lg shadow-inner"><i class="fa-solid fa-car-wrench text-xl text-white"></i></div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight flex items-center gap-2">
+                        Kutay Fethiye - <span id="panelTitleName">Yönetici</span> 
+                        <span id="onlineStatus" class="text-xs font-bold text-emerald-400 ml-1"><i class="fa-solid fa-circle text-[8px] animate-pulse"></i> Online Bağlanıyor...</span>
+                    </h1>
+                    <p class="text-xs text-slate-300 font-semibold">Oto Parça Takip ve Yönetim Sistemi</p>
                 </div>
             </div>
-        </section>
-
-        <!-- 2. Barkod Okutma Kontrolü -->
-        <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-3">
-            <div class="text-[11px] font-black text-slate-800 uppercase mb-2">
-                <i class="fa-solid fa-sliders mr-1 text-blue-700"></i> 2. Barkod Okutma Kontrolü
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-                <button type="button" id="btnKameraBaslat" onclick="startScanner()" class="bg-blue-700 hover:bg-blue-800 text-white text-xs font-black py-3 px-3 rounded-lg shadow transition flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-camera"></i> Okutmayı Başlat
+            <div class="flex items-center gap-3">
+                <button onclick="exportActiveToCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-file-excel"></i> Excel'e Aktar (CSV)
                 </button>
-                <button type="button" id="btnKameraDurdur" onclick="stopScanner()" class="bg-slate-600 hover:bg-slate-700 text-white text-xs font-black py-3 px-3 rounded-lg shadow transition flex items-center justify-center gap-1.5">
-                    <i class="fa-solid fa-stop"></i> Kamerayı Durdur
+                <button onclick="resetData()" class="bg-rose-900 hover:bg-rose-950 text-slate-100 text-xs font-bold px-3 py-2 rounded-lg transition border border-rose-800">
+                    <i class="fa-solid fa-rotate-right mr-1"></i> Verileri Sıfırla
                 </button>
             </div>
-        </section>
+        </div>
+    </header>
 
-        <!-- 3. Okunan Numara Girişi -->
-        <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-3 space-y-1.5">
-            <label for="okunanParcaNo" class="block text-[11px] font-black text-slate-900 uppercase">
-                <i class="fa-solid fa-hashtag mr-1 text-blue-700"></i> 3. Okunan Parça Numarası
-            </label>
-            <input
-                type="text"
-                id="okunanParcaNo"
-                placeholder="Barkod okutun veya parça no girin"
-                onkeydown="if(event.key==='Enter'){event.preventDefault(); addPartToWaybill();}"
-                class="w-full text-base font-mono font-black border-2 border-blue-600 rounded-lg p-2.5 bg-blue-50/50 text-slate-900 uppercase focus:outline-none focus:ring-2 focus:ring-blue-700"
-            >
-            <p class="text-[11px] text-slate-500 font-semibold">Sonuna fazladan eklenen tekil "1" karakteri otomatik temizlenir.</p>
-        </section>
-
-        <!-- 4. Adet Girişi -->
-        <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-3 space-y-1.5">
-            <label for="okunanAdet" class="block text-[11px] font-black text-slate-900 uppercase">
-                <i class="fa-solid fa-layer-group mr-1 text-emerald-700"></i> 4. Adet
-            </label>
-            <div class="flex items-center gap-2">
-                <button type="button" onclick="changeQty(-1)" class="w-12 h-11 rounded-lg bg-slate-200 hover:bg-slate-300 font-black text-lg text-slate-900">-</button>
-                <input
-                    type="number"
-                    id="okunanAdet"
-                    min="1"
-                    value="1"
-                    onkeydown="if(event.key==='Enter'){event.preventDefault(); addPartToWaybill();}"
-                    class="flex-1 h-11 text-base font-black border border-slate-300 rounded-lg text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-700"
-                >
-                <button type="button" onclick="changeQty(1)" class="w-12 h-11 rounded-lg bg-slate-200 hover:bg-slate-300 font-black text-lg text-slate-900">+</button>
+    <main class="max-w-[98%] mx-auto px-2 py-6 space-y-6">
+        <div class="flex justify-between items-center border-b border-slate-300 pb-2 flex-wrap gap-2">
+            <div class="flex gap-2 flex-wrap">
+                <button id="tabBtnActive" onclick="switchTab('active')" class="bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-lg shadow transition flex items-center gap-2">
+                    <i class="fa-solid fa-list-check"></i> Aktif Siparişler ve Takip
+                </button>
+                <button id="tabBtnWaybill" onclick="switchTab('waybill')" class="bg-slate-300 text-slate-800 hover:bg-slate-400 text-xs font-bold px-4 py-2.5 rounded-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-barcode"></i> İrsaliye Kabul <span id="waybillBadge" class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded-full ml-1">0</span>
+                </button>
+                <button id="tabBtnDeleted" onclick="switchTab('deleted')" class="bg-slate-300 text-slate-800 hover:bg-slate-400 text-xs font-bold px-4 py-2.5 rounded-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-trash-arrow-up"></i> Silinen Kayıtlar Arşivi <span id="deletedBadge" class="bg-rose-700 text-white text-[10px] px-1.5 py-0.5 rounded-full ml-1">0</span>
+                </button>
             </div>
-        </section>
-
-        <!-- 5. Ekle Butonu -->
-        <section>
-            <button type="button" onclick="addPartToWaybill()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-black py-3.5 rounded-xl shadow transition flex items-center justify-center gap-2">
-                <i class="fa-solid fa-plus-circle"></i> 5. Ekle
-            </button>
-        </section>
-
-        <!-- 6. Okutulan Parçalar Listesi -->
-        <section class="bg-white rounded-xl shadow-sm border border-slate-300 overflow-hidden">
-            <div class="bg-slate-900 text-white px-3 py-2.5 flex items-center justify-between">
-                <span class="text-xs font-black uppercase">6. Okutulan Parçalar Listesi</span>
-                <span id="okutulanKalemSayisi" class="text-[11px] font-bold bg-emerald-600 text-white px-2 py-0.5 rounded-full">0 Kalem</span>
+            <div>
+                <button id="tabBtnOts" onclick="switchTab('ots')" class="bg-slate-300 text-slate-800 hover:bg-slate-400 text-xs font-bold px-4 py-2.5 rounded-lg transition flex items-center gap-2">
+                    <i class="fa-solid fa-clipboard-list"></i> OTS <span id="otsBadge" class="bg-purple-700 text-white text-[10px] px-1.5 py-0.5 rounded-full ml-1">0</span>
+                </button>
             </div>
-            <div id="okutulanListesi" class="divide-y divide-slate-200 max-h-80 overflow-y-auto">
-                <div class="p-4 text-center text-xs text-slate-400 font-semibold">Henüz parça okutulmadı.</div>
-            </div>
-        </section>
+        </div>
 
-    </main>
+        <!-- AKTİF SİPARİŞLER -->
+        <div id="sectionActive" class="space-y-6">
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 lg:p-5 space-y-4">
+                <div class="flex justify-between items-center border-b border-slate-200 pb-3">
+                    <h2 class="text-sm font-black text-slate-900 uppercase tracking-wider flex items-center gap-2">
+                        <i class="fa-solid fa-plus-circle text-blue-700"></i> Sipariş Ekleme Modülü
+                    </h2>
+                    <div class="flex bg-slate-200 p-1 rounded-lg gap-1">
+                        <button id="btnSingleMode" onclick="switchMode('single')" class="px-3 py-1.5 text-xs font-bold rounded-md bg-white text-blue-700 shadow-sm transition">
+                            <i class="fa-solid fa-cube mr-1"></i> Tek Parça Ekle
+                        </button>
+                        <button id="btnBulkMode" onclick="switchMode('bulk')" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-700 hover:text-slate-900 transition">
+                            <i class="fa-solid fa-cubes mr-1"></i> Çoklu (Excel) Yapıştır
+                        </button>
+                    </div>
+                </div>
 
-    <script>
-        const firebaseConfig = {
-            apiKey: "AIzaSyCkXKhtHVj3wImlSOI7vNfv4LAFLmrtqYc",
-            authDomain: "siparis-takip-4d2a7.firebaseapp.com",
-            databaseURL: "https://siparis-takip-4d2a7-default-rtdb.firebaseio.com",
-            projectId: "siparis-takip-4d2a7",
-            storageBucket: "siparis-takip-4d2a7.firebasestorage.app",
-            messagingSenderId: "442166924279",
-            appId: "1:442166924279:web:ac8103ee871918e524d4f2",
-            measurementId: "G-FLCPTLX79X"
-        };
-
-        try {
-            firebase.initializeApp(firebaseConfig);
-        } catch (err) {
-            console.error("Firebase başlatma hatası:", err);
-        }
-
-        const db = firebase.database();
-        const connectedRef = db.ref(".info/connected");
-        const irsaliyeAktifRef = db.ref("kutay_fethiye_irsaliye_aktif");
-
-        let aktifIrsaliye = null;
-        let scanner = null;
-        let scanLock = false;
-
-        // Sonuna fazladan eklenen '1' karakterini temizle (Örn: 172025527R1 -> 172025527R)
-        function cleanBarcode(rawText) {
-            if (!rawText) return "";
-            let kod = String(rawText).trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
-            if (kod.length === 11 && /^[A-Z0-9]{10}1$/.test(kod) && /[A-Z]1$/.test(kod)) {
-                kod = kod.slice(0, -1);
-            }
-            return kod;
-        }
-
-        connectedRef.on("value", (snap) => {
-            const el = document.getElementById("baglantiDurumu");
-            if (!el) return;
-            if (snap.val() === true) {
-                el.textContent = "Online (Bağlı)";
-                el.className = "text-[11px] font-bold text-emerald-400";
-            } else {
-                el.textContent = "Bağlantı Bekleniyor...";
-                el.className = "text-[11px] font-bold text-amber-300";
-            }
-        });
-
-        irsaliyeAktifRef.on("value", (snap) => {
-            aktifIrsaliye = snap.val();
-            const rozet = document.getElementById("aktifIrsaliyeRozet");
-            const noEl = document.getElementById("aktifIrsaliyeNo");
-            const tarihEl = document.getElementById("aktifIrsaliyeTarih");
-            const sayacEl = document.getElementById("okutulanKalemSayisi");
-            const listeEl = document.getElementById("okutulanListesi");
-
-            if (!aktifIrsaliye) {
-                rozet.textContent = "İrsaliye Yok";
-                rozet.className = "text-xs font-mono font-black bg-slate-700 text-slate-200 px-2.5 py-1 rounded-lg";
-                noEl.textContent = "-";
-                tarihEl.textContent = "-";
-                sayacEl.textContent = "0 Kalem";
-                listeEl.innerHTML = '<div class="p-4 text-center text-xs text-slate-400 font-semibold">Yönetici panelinden irsaliye kabulü başlatıldığında burada görünür.</div>';
-                return;
-            }
-
-            rozet.textContent = aktifIrsaliye.irsaliyeNo || "Aktif";
-            rozet.className = "text-xs font-mono font-black bg-amber-400 text-slate-950 px-2.5 py-1 rounded-lg";
-            noEl.textContent = aktifIrsaliye.irsaliyeNo || "-";
-            tarihEl.textContent = aktifIrsaliye.irsaliyeTarihi || "-";
-
-            const kalemler = aktifIrsaliye.kalemler || {};
-            const okutulanlar = Object.values(kalemler).filter((k) => (parseInt(k.okutulan, 10) || 0) > 0);
-            sayacEl.textContent = `${okutulanlar.length} Kalem`;
-
-            if (okutulanlar.length === 0) {
-                listeEl.innerHTML = '<div class="p-4 text-center text-xs text-slate-400 font-semibold">Henüz parça okutulmadı.</div>';
-                return;
-            }
-
-            listeEl.innerHTML = okutulanlar.map((item) => {
-                const beklenen = parseInt(item.beklenen, 10) || 0;
-                const okutulan = parseInt(item.okutulan, 10) || 0;
-
-                let durumMetni = "Eksik";
-                let badgeClass = "bg-amber-100 text-amber-800";
-                let rowClass = "border-l-4 border-amber-500 bg-amber-50/30";
-
-                if (beklenen === 0) {
-                    durumMetni = "İrsaliyede Yok";
-                    badgeClass = "bg-rose-100 text-rose-800";
-                    rowClass = "border-l-4 border-rose-600 bg-rose-50/50";
-                } else if (okutulan > beklenen) {
-                    durumMetni = `Fazla (+${okutulan - beklenen})`;
-                    badgeClass = "bg-purple-100 text-purple-800";
-                    rowClass = "border-l-4 border-purple-600 bg-purple-50/50";
-                } else if (okutulan === beklenen) {
-                    durumMetni = "Tamam";
-                    badgeClass = "bg-emerald-100 text-emerald-800";
-                    rowClass = "border-l-4 border-emerald-600 bg-emerald-50/40";
-                }
-
-                return `
-                    <div class="p-3 flex items-center justify-between gap-2 ${rowClass}">
-                        <div>
-                            <div class="font-mono font-black text-sm text-slate-900">${item.parcaNo}</div>
-                            <div class="text-[11px] font-semibold text-slate-600">İrsaliye: ${beklenen} adet</div>
-                        </div>
-                        <div class="text-right">
-                            <span class="text-base font-black text-blue-800">${okutulan}</span>
-                            <span class="text-xs font-bold text-slate-500"> / ${beklenen}</span>
-                            <div class="mt-0.5">
-                                <span class="text-[10px] font-black px-2 py-0.5 rounded ${badgeClass}">${durumMetni}</span>
-                            </div>
-                        </div>
-                    </div>`;
-            }).join("");
-        });
-
-        function startScanner() {
-            const durumEl = document.getElementById("kameraDurumMetni");
-            const readerEl = document.getElementById("reader");
-
-            if (typeof Html5Qrcode === "undefined") {
-                readerEl.innerHTML = '<div class="text-rose-400 font-bold">Barkod okuyucu kütüphanesi yüklenemedi.</div>';
-                return;
-            }
-
-            if (!scanner) {
-                scanner = new Html5Qrcode("reader");
-            }
-            if (scanner.isScanning) return;
-
-            durumEl.textContent = "Açılıyor...";
-            scanner.start(
-                { facingMode: "environment" },
-                { fps: 12, qrbox: { width: 250, height: 95 }, aspectRatio: 1.5 },
-                (decodedText) => {
-                    if (scanLock) return;
-                    const temizKod = cleanBarcode(decodedText);
-                    if (!temizKod) return;
-
-                    scanLock = true;
-                    document.getElementById("okunanParcaNo").value = temizKod;
-                    document.getElementById("okunanAdet").value = "1";
-                    if (navigator.vibrate) navigator.vibrate(80);
-                    setTimeout(() => { scanLock = false; }, 1000);
-                },
-                () => {}
-            ).then(() => {
-                durumEl.textContent = "Aktif";
-                durumEl.className = "text-[11px] font-bold text-emerald-700";
-            }).catch((err) => {
-                durumEl.textContent = "Hata";
-                durumEl.className = "text-[11px] font-bold text-rose-700";
-                readerEl.innerHTML = `<div class="text-rose-400 font-semibold">Kamera açılamadı: ${err}</div>`;
-            });
-        }
-
-        function stopScanner() {
-            const durumEl = document.getElementById("kameraDurumMetni");
-            if (scanner && scanner.isScanning) {
-                scanner.stop().then(() => {
-                    durumEl.textContent = "Kapalı";
-                    durumEl.className = "text-[11px] font-semibold text-slate-500";
-                    document.getElementById("reader").innerHTML = "Kamera durduruldu.";
-                }).catch(() => {});
-            }
-        }
-
-        function changeQty(delta) {
-            const input = document.getElementById("okunanAdet");
-            let val = (parseInt(input.value, 10) || 1) + delta;
-            if (val < 1) val = 1;
-            input.value = val;
-        }
-
-        function addPartToWaybill() {
-            if (!aktifIrsaliye) {
-                alert("Önce yönetici panelinden irsaliye kabulünü başlatın.");
-                return;
-            }
-
-            const parcaInput = document.getElementById("okunanParcaNo");
-            const adetInput = document.getElementById("okunanAdet");
-
-            const parcaNo = cleanBarcode(parcaInput.value);
-            const eklenecekAdet = parseInt(adetInput.value, 10) || 1;
-
-            if (!parcaNo) {
-                alert("Lütfen barkod okutun veya parça numarası girin.");
-                parcaInput.focus();
-                return;
-            }
-
-            const kalemler = aktifIrsaliye.kalemler || {};
-            const mevcut = kalemler[parcaNo] || { parcaNo, beklenen: 0, okutulan: 0 };
-            const yeniOkutulan = (parseInt(mevcut.okutulan, 10) || 0) + eklenecekAdet;
-
-            irsaliyeAktifRef.child(`kalemler/${parcaNo}`).set({
-                parcaNo: parcaNo,
-                beklenen: parseInt(mevcut.beklenen, 10) || 0,
-                okutulan: yeniOkutulan,
-                sonOkutma: new Date().toLocaleTimeString("tr-TR")
-            }).then(() => {
-                parcaInput.value = "";
-                adetInput.value = "1";
-                scanLock = false;
-                parcaInput.focus();
-            });
-        }
-    </script>
-</body>
-</html>
+                <form id="singleForm" onsubmit="handleSingleSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                    <div class="lg:col-span-2">
+                        <label class="block text-[11px] font-black text-amber-900 mb-1">1. Danışman (Zorunlu)</label>
+                        <input type="text" id="singleDanisman" list="danismanList" placeholder="Örn: Ahmet" class="w-full text-xs font-semibold border border-amber-500 rounded-md p-2 text-slate-900 capitalize focus:ring-2 focus:ring-blue-700 focus:outline-none bg-amber-50/60">
+                        <datalist id="danismanList"></datalist>
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label class="block text-[11px] font-black text-amber-900 mb-1">2. Plaka (Zorunlu)</label>
+                        <input type="text" id="singlePlaka" placeholder="48ABC123" class="w-full text-xs font-bold border border-amber-500 rounded-md p-2 text-slate-900 uppercase focus:ring-2 focus:ring-blue-700 focus:outline-none bg-amber-50/60">
+                    </div>
+                    <div class="lg:col-span-2">
+                        <label class="block text-[11px] font-black text-slate-900 mb-1">3. Parça Numarası</label>
+                        <input type="text" id="singleParcaNo" required placeholder="OEM Kodu" class="w-full text-xs font-bold border border-slate-300 rounded-md

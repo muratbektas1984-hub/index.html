@@ -1,1 +1,571 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kutay Fethiye - Yönetici Paneli</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar{height:10px;width:10px}.custom-scrollbar::-webkit-scrollbar-track{background:#cbd5e1}.custom-scrollbar::-webkit-scrollbar-thumb{background:#2563eb;border-radius:5px}
+        .sticky-scroll-bar{position:sticky;bottom:0;z-index:20;background:#fff;border-top:2px solid #2563eb}
+        tr.active-row-highlight{background-color:#cbd5e1!important;outline:2px solid #2563eb}
+        @keyframes alertPulse{0%{box-shadow:0 0 0 0 rgba(220,38,38,.7)}70%{box-shadow:0 0 0 10px rgba(220,38,38,0)}100%{box-shadow:0 0 0 0 rgba(220,38,38,0)}}
+        .urgent-alert-box{animation:alertPulse 2s infinite}
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen text-slate-900 font-sans pb-12">
 
+    <div id="adminAlertContainer" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col md:flex-row justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-700 p-2.5 rounded-lg"><i class="fa-solid fa-car-wrench text-xl"></i></div>
+                <div>
+                    <h1 class="text-lg font-bold flex items-center gap-2">Kutay Fethiye - <span id="panelTitleName">Yönetici</span> <span id="onlineStatus" class="text-xs font-bold text-amber-400 ml-1"><i class="fa-solid fa-circle text-[8px] animate-pulse"></i> Bağlanıyor...</span></h1>
+                    <p class="text-xs text-slate-300 font-semibold">Oto Parça Takip ve Yönetim Sistemi</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3">
+                <button onclick="exportActiveToCSV()" class="bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 rounded-lg"><i class="fa-solid fa-file-excel mr-1"></i> Excel'e Aktar</button>
+                <button onclick="resetData()" class="bg-rose-900 hover:bg-rose-950 text-white text-xs font-bold px-3 py-2 rounded-lg border border-rose-800"><i class="fa-solid fa-rotate-right mr-1"></i> Sıfırla</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-[98%] mx-auto px-2 py-6 space-y-6">
+        <div class="flex justify-between items-center border-b border-slate-300 pb-2 flex-wrap gap-2">
+            <div class="flex gap-2 flex-wrap">
+                <button id="tabBtnActive" onclick="switchTab('active')" class="bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-lg shadow flex items-center gap-2"><i class="fa-solid fa-list-check"></i> Aktif Siparişler</button>
+                <button id="tabBtnWaybill" onclick="switchTab('waybill')" class="bg-slate-300 text-slate-800 text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-2"><i class="fa-solid fa-barcode"></i> İrsaliye Kabul <span id="waybillBadge" class="bg-amber-600 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span></button>
+                <button id="tabBtnDeleted" onclick="switchTab('deleted')" class="bg-slate-300 text-slate-800 text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-2"><i class="fa-solid fa-trash-arrow-up"></i> Silinen Kayıtlar <span id="deletedBadge" class="bg-rose-700 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span></button>
+            </div>
+            <button id="tabBtnOts" onclick="switchTab('ots')" class="bg-slate-300 text-slate-800 text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-2"><i class="fa-solid fa-clipboard-list"></i> OTS <span id="otsBadge" class="bg-purple-700 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span></button>
+        </div>
+
+        <!-- AKTİF SİPARİŞLER -->
+        <div id="sectionActive" class="space-y-6">
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 space-y-4">
+                <div class="flex justify-between items-center border-b border-slate-200 pb-3">
+                    <h2 class="text-sm font-black uppercase flex items-center gap-2"><i class="fa-solid fa-plus-circle text-blue-700"></i> Sipariş Ekleme</h2>
+                    <div class="flex bg-slate-200 p-1 rounded-lg gap-1">
+                        <button id="btnSingleMode" onclick="switchMode('single')" class="px-3 py-1.5 text-xs font-bold rounded-md bg-white text-blue-700 shadow-sm">Tek Parça</button>
+                        <button id="btnBulkMode" onclick="switchMode('bulk')" class="px-3 py-1.5 text-xs font-bold rounded-md text-slate-700">Çoklu (Excel)</button>
+                    </div>
+                </div>
+                <form id="singleForm" onsubmit="handleSingleSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                    <div class="lg:col-span-2"><label class="block text-[11px] font-black text-amber-900 mb-1">1. Danışman *</label><input type="text" id="singleDanisman" list="danismanList" class="w-full text-xs font-semibold border border-amber-500 rounded-md p-2 bg-amber-50/60 capitalize"><datalist id="danismanList"></datalist></div>
+                    <div class="lg:col-span-2"><label class="block text-[11px] font-black text-amber-900 mb-1">2. Plaka *</label><input type="text" id="singlePlaka" class="w-full text-xs font-bold border border-amber-500 rounded-md p-2 bg-amber-50/60 uppercase"></div>
+                    <div class="lg:col-span-2"><label class="block text-[11px] font-black mb-1">3. Parça No *</label><input type="text" id="singleParcaNo" required class="w-full text-xs font-bold border border-slate-300 rounded-md p-2 uppercase"></div>
+                    <div class="lg:col-span-1"><label class="block text-[11px] font-black text-amber-900 mb-1">4. Adet *</label><input type="number" id="singleAdet" min="1" class="w-full text-xs font-bold border border-amber-500 rounded-md p-2 bg-amber-50/60"></div>
+                    <div class="lg:col-span-3"><label class="block text-[11px] font-black mb-1">5. Açıklama</label><input type="text" id="singleAciklama" class="w-full text-xs font-semibold border border-slate-300 rounded-md p-2"></div>
+                    <div class="lg:col-span-2"><label class="block text-[11px] font-black mb-1">6. Sipariş Tipi</label><select id="singleSiparisTipi" onchange="toggleSingleBayiInput(this.value)" class="w-full text-xs font-semibold border border-slate-300 rounded-md p-2 bg-white"><option value="">Seçiniz...</option><option value="Stokta Mevcut">Stokta Mevcut</option><option value="Normal">Normal</option><option value="Acil">Acil</option><option value="Söz Verme">Söz Verme</option><option value="Anahtar">Anahtar</option><option value="Başka Bayi">Başka Bayi</option></select><input type="text" id="singleBayiAdi" placeholder="Bayi adı..." class="hidden mt-1.5 w-full text-xs font-bold border border-purple-500 rounded-md p-1.5 bg-purple-50"></div>
+                    <div class="lg:col-span-2"><label class="block text-[11px] font-black mb-1">7. Stok Durumu</label><select id="singleStokDurumu" onchange="handleSingleStatusChange(this.value)" class="w-full text-xs font-semibold border border-slate-300 rounded-md p-2 bg-white"><option value="">Seçiniz...</option><option value="Stokta Mevcut">Stokta Mevcut</option><option value="Sipariş">Sipariş</option><option value="Geldi">Geldi</option><option value="Backorder">Backorder</option><option value="Başka Bayi">Başka Bayi</option></select></div>
+                    <div class="lg:col-span-10 flex justify-end items-end"><button type="submit" class="bg-blue-700 hover:bg-blue-800 text-white font-bold px-6 py-2 text-xs rounded-md shadow"><i class="fa-solid fa-plus mr-1"></i> Kaydet</button></div>
+                </form>
+                <div id="bulkContainer" class="hidden space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-amber-100/70 p-3 rounded-lg border border-amber-400">
+                        <div><label class="block text-[11px] font-black mb-1">1. Danışman *</label><input type="text" id="bulkDanisman" list="danismanList" class="w-full text-xs font-semibold border border-amber-500 rounded-md p-2 bg-white capitalize"></div>
+                        <div><label class="block text-[11px] font-black mb-1">2. Plaka *</label><input type="text" id="bulkPlaka" class="w-full text-xs font-bold border border-amber-500 rounded-md p-2 bg-white uppercase"></div>
+                    </div>
+                    <textarea id="excelPasteArea" rows="4" placeholder="Parça No [TAB] Adet [TAB] Açıklama" class="w-full p-3 text-xs border border-slate-300 rounded-lg font-mono bg-slate-900 text-emerald-400 font-bold"></textarea>
+                    <div class="flex justify-end"><button onclick="openDepartmentModal('bulk')" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-6 py-2 text-xs rounded-md shadow">Çoklu Parçaları Yükle</button></div>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+                <input type="text" id="searchInput" oninput="filterOrders()" placeholder="Plaka, parça no, danışman ara..." class="w-full sm:w-72 px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg">
+                <div class="flex items-center gap-2 flex-wrap justify-end">
+                    <button onclick="openArrivalModal()" class="bg-blue-700 text-white text-xs font-bold px-3 py-2 rounded-lg">Excel Gelen Güncelle</button>
+                    <button onclick="sendSelectedMail()" class="bg-amber-700 text-white text-xs font-bold px-3 py-2 rounded-lg">Seçilenlere Mail</button>
+                    <button onclick="deleteSelected()" class="bg-rose-700 text-white text-xs font-bold px-3 py-2 rounded-lg">Seçilenleri Sil</button>
+                    <input type="date" id="filterGelisTarihi" onchange="filterOrders()" class="text-xs border border-slate-300 rounded-lg px-2 py-1.5 font-mono font-bold">
+                    <select id="filterDepartment" onchange="filterOrders()" class="text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white font-bold text-blue-800"><option value="">Tüm Bölümler</option><option value="Mekanik">Mekanik</option><option value="Kaporta">Kaporta</option></select>
+                    <select id="filterStatus" onchange="filterOrders()" class="text-xs border border-slate-300 rounded-lg px-2 py-2 bg-white font-semibold"><option value="">Tüm Durumlar</option><option value="EXPLICIT_EMPTY">Seçiniz</option><option value="Stokta Mevcut">Stokta Mevcut</option><option value="Sipariş">Sipariş</option><option value="Geldi">Geldi</option><option value="Backorder">Backorder</option><option value="Başka Bayi">Başka Bayi</option></select>
+                    <span id="recordCount" class="text-xs font-bold text-blue-900 bg-blue-100 px-3 py-2 rounded-lg">Toplam: 0</span>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 overflow-hidden">
+                <div id="tableScrollContainer" class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse whitespace-nowrap">
+                        <thead><tr class="bg-slate-900 text-white text-[11px] uppercase font-bold"><th class="py-3 px-3 text-center"><input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)"></th><th class="py-3 px-3">1. Bölüm</th><th class="py-3 px-3">2. Danışman</th><th class="py-3 px-3">3. Plaka</th><th class="py-3 px-3">4. Parça No</th><th class="py-3 px-3 text-center">5. Adet</th><th class="py-3 px-3">6. Parça Açıklaması</th><th class="py-3 px-3">7. Sipariş Tipi</th><th class="py-3 px-3">8. Stok Durumu</th><th class="py-3 px-3">9. Sipariş Tarihi</th><th class="py-3 px-3">10. Geliş Tarihi</th><th class="py-3 px-3 text-center cursor-pointer" onclick="toggleStockDaySort()">11. Stok Gün <i id="sortIcon" class="fa-solid fa-sort"></i></th><th class="py-3 px-3">12. Sipariş No</th><th class="py-3 px-3">13. Açıklama</th><th class="py-3 px-3 text-center text-amber-400">14. İşlemi Yapan</th><th class="py-3 px-3 text-center">İşlem</th></tr></thead>
+                        <tbody id="orderTableBody" class="divide-y divide-slate-300 text-xs font-medium"><tr><td colspan="16" class="text-center py-6 text-slate-500">Yükleniyor...</td></tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- İRSALİYE KABUL SEKMESİ -->
+        <div id="sectionWaybill" class="hidden space-y-6">
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 space-y-4">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-200 pb-3 gap-2">
+                    <h2 class="text-sm font-black uppercase flex items-center gap-2"><i class="fa-solid fa-file-invoice text-amber-600"></i> 1. İrsaliye Listesi Yükleme</h2>
+                    <span id="waybillStatusBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-200 text-slate-800">Durum: Beklemede</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+                    <div class="md:col-span-4 space-y-3">
+                        <label class="block text-[11px] font-black text-amber-900">İrsaliye Numarası *</label>
+                        <input type="text" id="waybillNumberInput" placeholder="Örn: IRS2026001" class="w-full text-xs font-mono font-bold border border-amber-500 rounded-md p-2.5 uppercase bg-amber-50/60">
+                    </div>
+                    <div class="md:col-span-8 space-y-3">
+                        <label class="block text-[11px] font-black">Excel Verisi (1. Sütun: Parça No | 2. Sütun: Adet)</label>
+                        <textarea id="waybillExcelPaste" rows="4" placeholder="140550667R	2&#10;172025527R	1" class="w-full p-3 text-xs border border-slate-300 rounded-lg font-mono bg-slate-900 text-emerald-400 font-bold"></textarea>
+                        <div class="flex justify-end gap-2 flex-wrap">
+                            <button onclick="clearActiveWaybill()" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold px-4 py-2 text-xs rounded-md">Temizle</button>
+                            <button onclick="loadWaybillFromExcel()" class="bg-amber-600 hover:bg-amber-700 text-white font-bold px-5 py-2 text-xs rounded-md shadow">İrsaliyeyi Yükle</button>
+                            <button onclick="startWaybillAcceptance()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-5 py-2 text-xs rounded-md shadow">Kabulü Başlat</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="waybillAcceptanceBox" class="hidden bg-white rounded-xl shadow-md border-2 border-emerald-600 p-4 space-y-4">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-slate-200 pb-3 gap-2">
+                    <h3 class="text-sm font-black text-emerald-900 uppercase">Canlı İrsaliye Kabulü — <span id="activeWaybillTitleNo" class="font-mono bg-emerald-100 px-2 py-0.5 rounded">-</span></h3>
+                    <button onclick="finishWaybillAcceptance()" class="bg-blue-700 hover:bg-blue-800 text-white font-bold px-4 py-2 text-xs rounded-lg shadow w-full sm:w-auto">İrsaliye Kabulünü Bitir</button>
+                </div>
+
+                <!-- Mobil Düzen: Kamera -> Barkod Kontrol -> Okunan No -> Adet -> Ekle -->
+                <div class="max-w-xl mx-auto space-y-3 bg-slate-50 p-3.5 rounded-xl border border-slate-300">
+                    <div class="w-full bg-slate-900 rounded-lg overflow-hidden min-h-[180px] flex items-center justify-center relative">
+                        <div id="waybillQrReader" class="w-full"></div>
+                        <div id="cameraPlaceholderText" class="text-slate-400 text-xs font-semibold text-center p-4"><i class="fa-solid fa-camera text-2xl mb-1 block"></i>Kamera kapalı. Barkod okutmak için aşağıdaki butona basın.</div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="startBarcodeScanner()" class="bg-slate-900 text-white font-bold py-2.5 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5"><i class="fa-solid fa-barcode"></i> Kamerayı Aç / Okut</button>
+                        <button type="button" onclick="stopBarcodeScanner()" class="bg-rose-700 text-white font-bold py-2.5 px-3 rounded-lg text-xs flex items-center justify-center gap-1.5"><i class="fa-solid fa-stop"></i> Durdur</button>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black mb-1">Okunan / Girilen Parça Numarası</label>
+                        <input type="text" id="scannedPartNoInput" placeholder="Barkod okutun veya yazın..." class="w-full text-sm font-mono font-black border-2 border-blue-600 rounded-lg p-2.5 uppercase bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black mb-1">Adet</label>
+                        <input type="number" id="scannedPartQtyInput" min="1" value="1" class="w-full text-sm font-black border-2 border-amber-500 rounded-lg p-2.5 bg-amber-50">
+                    </div>
+                    <button type="button" onclick="addScannedPartToWaybill()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-black py-3 rounded-lg text-sm shadow">Listeye Ekle</button>
+                </div>
+
+                <div class="space-y-2 pt-2">
+                    <div class="flex justify-between items-center flex-wrap gap-2">
+                        <h4 class="text-xs font-black uppercase">Okutulan Parçalar Listesi</h4>
+                        <div id="waybillSummaryCounters" class="flex gap-2 text-[11px] font-bold"></div>
+                    </div>
+                    <div class="overflow-x-auto custom-scrollbar border border-slate-300 rounded-lg">
+                        <table class="w-full text-left border-collapse whitespace-nowrap">
+                            <thead><tr class="bg-slate-900 text-white text-[11px] uppercase font-bold"><th class="py-2.5 px-3">Parça No</th><th class="py-2.5 px-3 text-center">İrsaliye</th><th class="py-2.5 px-3 text-center">Okutulan</th><th class="py-2.5 px-3 text-center">Durum</th><th class="py-2.5 px-3 text-center">Saat</th><th class="py-2.5 px-3 text-center">İşlem</th></tr></thead>
+                            <tbody id="waybillItemsTableBody" class="divide-y divide-slate-300 text-xs font-medium"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 space-y-3">
+                <h3 class="text-sm font-black uppercase border-b border-slate-200 pb-2">Tamamlanan İrsaliyeler Raporu</h3>
+                <div id="waybillReportsList" class="space-y-3"></div>
+            </section>
+        </div>
+
+        <!-- OTS SEKMESİ -->
+        <div id="sectionOts" class="hidden space-y-6">
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 space-y-4">
+                <h2 class="text-sm font-black uppercase border-b pb-2 text-purple-900">OTS Ekleme Modülü</h2>
+                <form id="otsForm" onsubmit="handleOtsSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+                    <input type="hidden" id="otsEditId">
+                    <div class="lg:col-span-2"><label class="block text-[11px] font-black mb-1">1. Danışman *</label><input type="text" id="otsDanisman" required class="w-full text-xs border border-amber-500 rounded-md p-2 bg-amber-50/60 capitalize"></div>
+                    <div class="lg:col-span-2"><label class="block text-[11px] font-black mb-1">2. Plaka *</label><input type="text" id="otsPlaka" required class="w-full text-xs font-bold border border-amber-500 rounded-md p-2 bg-amber-50/60 uppercase"></div>
+                    <div class="lg:col-span-2"><label class="block text-[11px] font-black mb-1">3. Parça No</label><input type="text" id="otsParcaNo" class="w-full text-xs font-bold border border-slate-300 rounded-md p-2 uppercase"></div>
+                    <div class="lg:col-span-1"><label class="block text-[11px] font-black mb-1">4. Adet *</label><input type="number" id="otsAdet" min="1" value="1" class="w-full text-xs font-bold border border-amber-500 rounded-md p-2 bg-amber-50/60"></div>
+                    <div class="lg:col-span-3"><label class="block text-[11px] font-black mb-1">5. Parça Açıklaması</label><input type="text" id="otsParcaAciklamasi" class="w-full text-xs border border-slate-300 rounded-md p-2"></div>
+                    <div class="lg:col-span-2 flex items-end"><button type="submit" class="bg-purple-700 text-white font-bold px-4 py-2 text-xs rounded-md w-full">OTS Kaydet</button></div>
+                </form>
+            </section>
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 flex justify-between items-center flex-wrap gap-2">
+                <input type="text" id="otsSearchInput" oninput="renderOtsTable()" placeholder="OTS ara..." class="px-3 py-2 text-xs border border-slate-300 rounded-lg">
+                <div class="flex gap-2">
+                    <button onclick="deleteSelectedOts()" class="bg-rose-700 text-white text-xs font-bold px-3 py-2 rounded-lg">Seçilenleri Sil</button>
+                    <button onclick="exportOtsToCSV()" class="bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg">OTS Excel</button>
+                </div>
+            </section>
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 overflow-hidden">
+                <div id="otsTableScrollContainer" class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse whitespace-nowrap">
+                        <thead><tr class="bg-purple-900 text-white text-[11px] uppercase font-bold"><th class="py-3 px-3 text-center"><input type="checkbox" id="selectAllOts" onchange="toggleSelectAllOts(this)"></th><th class="py-3 px-3">1. Danışman</th><th class="py-3 px-3">2. Plaka</th><th class="py-3 px-3">3. Parça No</th><th class="py-3 px-3 text-center">4. Adet</th><th class="py-3 px-3">5. Açıklama</th><th class="py-3 px-3">6. Stok</th><th class="py-3 px-3">7. Randevu</th><th class="py-3 px-3">8. Not</th><th class="py-3 px-3 text-center">İşlem</th></tr></thead>
+                        <tbody id="otsTableBody" class="divide-y divide-slate-300 text-xs font-medium"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <!-- SİLİNENLER ARŞİVİ -->
+        <div id="sectionDeleted" class="hidden space-y-4">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-300 p-4 flex justify-between items-center flex-wrap gap-2">
+                <h3 class="text-sm font-bold">Silinen Kayıtlar Arşivi</h3>
+                <div class="flex gap-2">
+                    <button onclick="clearEntireDeletedArchive()" class="bg-rose-900 text-white text-xs font-bold px-3 py-2 rounded-lg">Arşivi Boşalt (Excel Al & Sil)</button>
+                    <button onclick="exportDeletedToCSV()" class="bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-lg">Excel'e Aktar</button>
+                </div>
+            </div>
+            <section class="bg-white rounded-xl shadow-sm border border-slate-300 overflow-hidden">
+                <div id="deletedTableScrollContainer" class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse whitespace-nowrap">
+                        <thead><tr class="bg-slate-800 text-white text-[11px] uppercase font-bold"><th class="py-3 px-3 text-center">Kalıcı Sil</th><th class="py-3 px-3">Bölüm</th><th class="py-3 px-3">Danışman</th><th class="py-3 px-3">Plaka</th><th class="py-3 px-3">Parça No</th><th class="py-3 px-3 text-center">Adet</th><th class="py-3 px-3">Açıklama</th><th class="py-3 px-3">Sipariş Tipi</th><th class="py-3 px-3">Stok Durumu</th><th class="py-3 px-3">Sipariş Tarihi</th><th class="py-3 px-3">Geliş Tarihi</th><th class="py-3 px-3">Silinme</th><th class="py-3 px-3">Silen</th></tr></thead>
+                        <tbody id="deletedTableBody" class="divide-y divide-slate-300 text-xs font-medium"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- MODALLAR -->
+    <div id="deptModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4 text-center">
+            <h3 class="text-base font-bold">Bölüm Seçimi Yapın</h3>
+            <div class="grid grid-cols-2 gap-3">
+                <button onclick="confirmDepartmentSelection('Mekanik')" class="bg-blue-700 text-white font-bold py-3 rounded-lg">MEKANİK</button>
+                <button onclick="confirmDepartmentSelection('Kaporta')" class="bg-emerald-700 text-white font-bold py-3 rounded-lg">KAPORTA</button>
+            </div>
+            <button onclick="closeDepartmentModal()" class="text-xs font-bold text-slate-600">Vazgeç</button>
+        </div>
+    </div>
+
+    <div id="arrivalModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 space-y-4">
+            <h3 class="text-sm font-bold">Excel'den Gelen Parçaları Güncelle</h3>
+            <textarea id="arrivalPasteArea" rows="6" placeholder="Parça numaralarını alt alta yapıştırın..." class="w-full p-3 text-xs border rounded-lg font-mono bg-slate-900 text-emerald-400 font-bold"></textarea>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeArrivalModal()" class="px-4 py-2 text-xs font-bold bg-slate-200 rounded-lg">Vazgeç</button>
+                <button onclick="processArrivalUpdate()" class="px-5 py-2 text-xs font-bold text-white bg-emerald-700 rounded-lg">Uygula</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="stickyScrollBar" class="sticky-scroll-bar overflow-x-auto custom-scrollbar px-2 py-1"><div id="stickyScrollContent" style="height:1px;"></div></div>
+
+    <script>
+        const BILGISAYAR_KULLANICISI = "Yönetici 1";
+        document.getElementById('panelTitleName').innerText = BILGISAYAR_KULLANICISI;
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCkXKhtHVj3wImlSOI7vNfv4LAFLmrtqYc",
+            authDomain: "siparis-takip-4d2a7.firebaseapp.com",
+            databaseURL: "https://siparis-takip-4d2a7-default-rtdb.firebaseio.com",
+            projectId: "siparis-takip-4d2a7",
+            storageBucket: "siparis-takip-4d2a7.firebasestorage.app",
+            messagingSenderId: "442166924279",
+            appId: "1:442166924279:web:ac8103ee871918e524d4f2",
+            measurementId: "G-FLCPTLX79X"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const ordersRef = db.ref('kutay_fethiye_orders');
+        const otsRef = db.ref('kutay_fethiye_ots');
+        const deletedRef = db.ref('kutay_fethiye_deleted_orders');
+        const activeWaybillRef = db.ref('kutay_fethiye_aktif_kabul');
+        const waybillReportsRef = db.ref('kutay_fethiye_irsaliye_raporlari');
+
+        let orders = [], otsOrders = [], deletedOrders = [], waybillReports = [], filteredOrdersCache = [];
+        let activeWaybill = null, activeSaveMode = 'single', stockSortDirection = 0;
+        let acknowledgedNotes = JSON.parse(localStorage.getItem('kutay_ack_notes') || '{}');
+        let html5QrCode = null, isScannerRunning = false, lastScanTime = 0;
+
+        const formatDateTR = d => { if(!d)return''; const s=String(d).trim(); if(!s||s.includes('.'))return s; const p=s.split('-'); return p.length===3?`${p[2]}.${p[1]}.${p[0]}`:s; };
+        const formatDateISO = d => { if(!d)return''; const s=String(d).trim(); if(!s||s.includes('-'))return s; const p=s.split('.'); return p.length===3?`${p[2]}-${p[1]}-${p[0]}`:s; };
+        const normalizePartCode = raw => { if(!raw)return''; let c=String(raw).trim().toUpperCase().replace(/[^A-Z0-9\-]/g,''); if(/^[0-9]{9}[A-Z]1$/.test(c))c=c.slice(0,10); return c; };
+
+        function toggleSingleBayiInput(val){ const el=document.getElementById('singleBayiAdi'); val==='Başka Bayi'?(el.classList.remove('hidden'),el.focus()):(el.classList.add('hidden'),el.value=''); }
+
+        ordersRef.on('value', snap => {
+            const data = snap.val();
+            if(data && typeof data === 'object'){
+                orders = Object.keys(data).map(k => { const it={...(data[k]||{})}; if(it.stokDurumu==='Var')it.stokDurumu='Sipariş'; const ts=k.startsWith('id_')?parseInt(k.split('_')[1],10):0; return {id:k,timestamp:Number.isFinite(ts)?ts:0,...it}; });
+                orders.sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
+            } else orders = [];
+            document.getElementById('onlineStatus').className = 'text-xs font-bold text-emerald-400 ml-1';
+            document.getElementById('onlineStatus').innerHTML = '<i class="fa-solid fa-circle text-[8px]"></i> Online (Bağlı)';
+            updateDanismanDatalist(); filterOrders(); checkAndShowAdminAlerts();
+        }, err => {
+            document.getElementById('onlineStatus').className = 'text-xs font-bold text-rose-400 ml-1';
+            document.getElementById('onlineStatus').innerHTML = '<i class="fa-solid fa-circle text-[8px]"></i> Bağlantı Hatası';
+            document.getElementById('orderTableBody').innerHTML = `<tr><td colspan="16" class="text-center py-6 text-rose-700 font-bold">Hata: ${err.message}</td></tr>`;
+        });
+
+        otsRef.on('value', snap => {
+            const data = snap.val();
+            otsOrders = (data && typeof data==='object') ? Object.keys(data).map(k=>({id:k,timestamp:k.startsWith('ots_')?parseInt(k.split('_')[1],10)||0:0,...(data[k]||{})})).sort((a,b)=>(b.timestamp||0)-(a.timestamp||0)) : [];
+            document.getElementById('otsBadge').innerText = otsOrders.length;
+            renderOtsTable();
+        });
+
+        deletedRef.on('value', snap => {
+            const data = snap.val();
+            deletedOrders = (data && typeof data==='object') ? Object.keys(data).map(k=>({id:k,...(data[k]||{})})) : [];
+            document.getElementById('deletedBadge').innerText = deletedOrders.length;
+            renderDeletedTable();
+        });
+
+        activeWaybillRef.on('value', snap => { activeWaybill = snap.val() || null; renderWaybillState(); });
+
+        waybillReportsRef.on('value', snap => {
+            const data = snap.val();
+            waybillReports = (data && typeof data==='object') ? Object.keys(data).map(k=>({id:k,...(data[k]||{})})).sort((a,b)=>(b.timestamp||0)-(a.timestamp||0)) : [];
+            document.getElementById('waybillBadge').innerText = waybillReports.length;
+            renderWaybillReports();
+        });
+
+        function checkAndShowAdminAlerts(){
+            const box=document.getElementById('adminAlertContainer'); if(!box)return; box.innerHTML='';
+            orders.forEach(o=>{
+                const ac=o.aciklama?String(o.aciklama).trim():'';
+                if(ac){ const nk=`${o.id}_${ac}`; if(!acknowledgedNotes[nk]){ const d=document.createElement('div'); d.className='pointer-events-auto bg-red-700 text-white p-3 rounded-lg shadow-2xl border-2 border-white urgent-alert-box flex flex-col gap-1.5'; d.innerHTML=`<div class="flex justify-between border-b border-red-600 pb-1"><span class="text-[11px] font-black uppercase">Not Bildirimi</span><span class="text-[10px]">${o.guncelleyen||'Kullanıcı'}</span></div><p class="text-xs font-black text-amber-200">${o.aracPlakasi||''}</p><p class="text-[11px] bg-red-800 p-1.5 rounded font-bold">"${ac}"</p><button onclick="acknowledgeNote('${nk}')" class="self-end bg-white text-red-900 font-black text-[11px] px-3 py-1 rounded">Okudum</button>`; box.appendChild(d); } }
+            });
+        }
+        function acknowledgeNote(nk){ acknowledgedNotes[nk]=true; localStorage.setItem('kutay_ack_notes',JSON.stringify(acknowledgedNotes)); checkAndShowAdminAlerts(); }
+
+        function saveToFirebase(list){
+            let obj={};
+            list.forEach((o,i)=>{ const k=o.id||('id_'+Date.now()+'_'+i+'_'+Math.random().toString(36).substr(2,5)); const c={...o}; delete c.id; delete c.timestamp; obj[k]=c; });
+            ordersRef.set(obj); updateDanismanDatalist();
+        }
+
+        function switchTab(tab){
+            const map={active:['sectionActive','tabBtnActive','bg-blue-700 text-white'],waybill:['sectionWaybill','tabBtnWaybill','bg-amber-600 text-white'],ots:['sectionOts','tabBtnOts','bg-purple-700 text-white'],deleted:['sectionDeleted','tabBtnDeleted','bg-slate-900 text-white']};
+            const base="text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-2 ";
+            Object.keys(map).forEach(k=>{ document.getElementById(map[k][0]).classList.add('hidden'); document.getElementById(map[k][1]).className=base+"bg-slate-300 text-slate-800"; });
+            if(tab!=='waybill' && isScannerRunning) stopBarcodeScanner();
+            document.getElementById(map[tab][0]).classList.remove('hidden');
+            document.getElementById(map[tab][1]).className=base+map[tab][2]+" shadow";
+            setTimeout(syncScrollbars,50);
+        }
+
+        /* --- İRSALİYE KABUL --- */
+        function loadWaybillFromExcel(autoStart=false){
+            const waybillNo=document.getElementById('waybillNumberInput').value.trim().toUpperCase();
+            const raw=document.getElementById('waybillExcelPaste').value.trim();
+            if(!waybillNo){ alert('Lütfen İrsaliye Numarasını giriniz!'); document.getElementById('waybillNumberInput').focus(); return false; }
+            if(!raw){ alert('Lütfen Excel listesini yapıştırınız!'); document.getElementById('waybillExcelPaste').focus(); return false; }
+            let itemsMap={};
+            raw.split(/\r?\n/).forEach(line=>{
+                if(!line.trim())return;
+                let cols=line.split('\t').map(c=>c.trim()).filter(Boolean);
+                if(cols.length<2)cols=line.split(/[,;]+/).map(c=>c.trim()).filter(Boolean);
+                if(cols.length<2)cols=line.split(/\s+/).map(c=>c.trim()).filter(Boolean);
+                if(cols[0]){
+                    const pNo=normalizePartCode(cols[0]);
+                    let qty=1; if(cols[1]){ const p=parseFloat(cols[1].replace(',','.')); if(!isNaN(p)&&p>0)qty=Math.floor(p); }
+                    if(itemsMap[pNo])itemsMap[pNo].expectedQty+=qty;
+                    else itemsMap[pNo]={parcaNo:pNo,expectedQty:qty,scannedQty:0,lastUpdated:'-'};
+                }
+            });
+            if(!Object.keys(itemsMap).length){ alert('Geçerli parça bulunamadı.'); return false; }
+            activeWaybillRef.set({
+                waybillNo:waybillNo,
+                started:autoStart,
+                createdAt:new Date().toLocaleDateString('tr-TR')+' '+new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}),
+                items:itemsMap
+            });
+            document.getElementById('waybillExcelPaste').value='';
+            if(!autoStart) alert(`${waybillNo} yüklendi (${Object.keys(itemsMap).length} kalem). Şimdi "Kabulü Başlat" butonuna basabilirsiniz.`);
+            return true;
+        }
+
+        function startWaybillAcceptance(){
+            if(!activeWaybill || !activeWaybill.items){
+                const wNo=document.getElementById('waybillNumberInput').value.trim();
+                const wTxt=document.getElementById('waybillExcelPaste').value.trim();
+                if(wNo && wTxt){ loadWaybillFromExcel(true); return; }
+                return alert('Önce irsaliye numarası girip Excel’den irsaliye listesini yüklemelisiniz!');
+            }
+            activeWaybillRef.child('started').set(true);
+            setTimeout(()=>{ const el=document.getElementById('scannedPartNoInput'); if(el)el.focus(); },100);
+        }
+
+        function clearActiveWaybill(){
+            if(!activeWaybill){ document.getElementById('waybillNumberInput').value=''; document.getElementById('waybillExcelPaste').value=''; return; }
+            if(confirm('Aktif irsaliye temizlensin mi?')){ if(isScannerRunning)stopBarcodeScanner(); activeWaybillRef.remove(); document.getElementById('waybillNumberInput').value=''; document.getElementById('waybillExcelPaste').value=''; }
+        }
+
+        function startBarcodeScanner(){
+            if(isScannerRunning)return;
+            if(typeof Html5Qrcode==='undefined')return alert('Barkod modülü yükleniyor, 2 saniye sonra tekrar basın.');
+            document.getElementById('cameraPlaceholderText').classList.add('hidden');
+            html5QrCode=new Html5Qrcode("waybillQrReader");
+            html5QrCode.start({facingMode:"environment"},{fps:10,qrbox:{width:250,height:120}},txt=>{
+                const now=Date.now(); if(now-lastScanTime<1500)return; lastScanTime=now;
+                document.getElementById('scannedPartNoInput').value=normalizePartCode(txt);
+                const q=document.getElementById('scannedPartQtyInput'); q.value='1'; q.focus(); q.select();
+            },()=>{}).then(()=>{isScannerRunning=true;}).catch(e=>{ document.getElementById('cameraPlaceholderText').classList.remove('hidden'); alert('Kamera izni gerekli: '+e); });
+        }
+
+        function stopBarcodeScanner(){
+            if(html5QrCode && isScannerRunning){ html5QrCode.stop().then(()=>{html5QrCode.clear();isScannerRunning=false;document.getElementById('cameraPlaceholderText').classList.remove('hidden');}).catch(()=>{isScannerRunning=false;}); }
+        }
+
+        function addScannedPartToWaybill(){
+            if(!activeWaybill || !activeWaybill.items)return alert('Aktif irsaliye yok!');
+            const pNo=normalizePartCode(document.getElementById('scannedPartNoInput').value);
+            const qty=parseInt(document.getElementById('scannedPartQtyInput').value,10)||1;
+            if(!pNo)return alert('Parça numarası girin veya okutun!');
+            const now=new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+            const ex=activeWaybill.items[pNo];
+            if(ex) activeWaybillRef.child('items').child(pNo).update({scannedQty:(ex.scannedQty||0)+qty,lastUpdated:now});
+            else{
+                if(!confirm(`"${pNo}" irsaliyede yok! İrsaliye dışı olarak eklensin mi?`))return;
+                activeWaybillRef.child('items').child(pNo).set({parcaNo:pNo,expectedQty:0,scannedQty:qty,lastUpdated:now});
+            }
+            document.getElementById('scannedPartNoInput').value=''; document.getElementById('scannedPartQtyInput').value='1'; document.getElementById('scannedPartNoInput').focus();
+        }
+
+        function adjustWaybillScannedQty(pNo,d){
+            if(!activeWaybill?.items?.[pNo])return;
+            const n=Math.max(0,(activeWaybill.items[pNo].scannedQty||0)+d);
+            activeWaybillRef.child('items').child(pNo).update({scannedQty:n,lastUpdated:new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit',second:'2-digit'})});
+        }
+
+        function renderWaybillState(){
+            const badge=document.getElementById('waybillStatusBadge'), box=document.getElementById('waybillAcceptanceBox'), tbody=document.getElementById('waybillItemsTableBody'), cnt=document.getElementById('waybillSummaryCounters');
+            if(!activeWaybill || !activeWaybill.items){
+                badge.className="text-xs font-bold px-3 py-1 rounded-full bg-slate-200 text-slate-800"; badge.innerText="Durum: Beklemede";
+                box.classList.add('hidden'); tbody.innerHTML=''; return;
+            }
+            document.getElementById('waybillNumberInput').value=activeWaybill.waybillNo||'';
+            document.getElementById('activeWaybillTitleNo').innerText=activeWaybill.waybillNo||'-';
+            if(activeWaybill.started){ badge.className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-200 text-emerald-950"; badge.innerText=`Kabul Aktif (${activeWaybill.waybillNo})`; box.classList.remove('hidden'); }
+            else{ badge.className="text-xs font-bold px-3 py-1 rounded-full bg-amber-200 text-amber-950"; badge.innerText=`Yüklendi (${activeWaybill.waybillNo})`; box.classList.add('hidden'); }
+
+            const items=Object.values(activeWaybill.items); let tExp=0,tScn=0; tbody.innerHTML='';
+            items.forEach(it=>{
+                const exp=it.expectedQty||0, scn=it.scannedQty||0; tExp+=exp; tScn+=scn;
+                let st='', bg='bg-white';
+                if(exp===0&&scn>0){st=`<span class="px-2 py-0.5 rounded bg-purple-200 text-purple-950 font-black">İrsaliye Dışı (+${scn})</span>`;bg='bg-purple-50';}
+                else if(scn===exp){st=`<span class="px-2 py-0.5 rounded bg-emerald-300 text-emerald-950 font-black">Tamam</span>`;bg='bg-emerald-50/60';}
+                else if(scn>exp){st=`<span class="px-2 py-0.5 rounded bg-amber-300 text-amber-950 font-black">Fazla (+${scn-exp})</span>`;bg='bg-amber-50';}
+                else{st=`<span class="px-2 py-0.5 rounded bg-rose-200 text-rose-950 font-black">Eksik (-${exp-scn})</span>`;}
+                const tr=document.createElement('tr'); tr.className=`${bg} border-b border-slate-300`;
+                tr.innerHTML=`<td class="py-2 px-3 font-mono font-black">${it.parcaNo}</td><td class="py-2 px-3 text-center font-bold">${exp}</td><td class="py-2 px-3 text-center font-black text-blue-900">${scn}</td><td class="py-2 px-3 text-center">${st}</td><td class="py-2 px-3 text-center font-mono">${it.lastUpdated||'-'}</td><td class="py-2 px-3 text-center flex justify-center gap-1"><button onclick="adjustWaybillScannedQty('${it.parcaNo}',1)" class="bg-emerald-700 text-white px-2 py-1 rounded font-bold">+1</button><button onclick="adjustWaybillScannedQty('${it.parcaNo}',-1)" class="bg-rose-700 text-white px-2 py-1 rounded font-bold">-1</button></td>`;
+                tbody.appendChild(tr);
+            });
+            cnt.innerHTML=`<span class="bg-slate-200 px-2.5 py-1 rounded">Beklenen: ${tExp}</span><span class="bg-emerald-200 text-emerald-950 px-2.5 py-1 rounded">Okutulan: ${tScn}</span>`;
+        }
+
+        function finishWaybillAcceptance(){
+            if(!activeWaybill?.items)return;
+            const items=Object.values(activeWaybill.items);
+            const tExp=items.reduce((s,i)=>s+(i.expectedQty||0),0), tScn=items.reduce((s,i)=>s+(i.scannedQty||0),0);
+            if(!confirm(`${activeWaybill.waybillNo} irsaliyesi bitirilecek (Okutulan: ${tScn}/${tExp}). Onaylıyor musunuz?`))return;
+            if(isScannerRunning)stopBarcodeScanner();
+            const now=new Date();
+            waybillReportsRef.child('rep_'+Date.now()).set({timestamp:Date.now(),waybillNo:activeWaybill.waybillNo,acceptedAt:now.toLocaleDateString('tr-TR')+' '+now.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}),totalExpected:tExp,totalScanned:tScn,items:items});
+            activeWaybillRef.remove(); document.getElementById('waybillNumberInput').value='';
+        }
+
+        function renderWaybillReports(){
+            const box=document.getElementById('waybillReportsList'); if(!box)return;
+            if(!waybillReports.length){box.innerHTML='<p class="text-xs text-slate-500 text-center py-3">Tamamlanmış irsaliye raporu yok.</p>';return;}
+            box.innerHTML='';
+            waybillReports.forEach(r=>{
+                const items=Array.isArray(r.items)?r.items:Object.values(r.items||{});
+                const rows=items.map(i=>{const d=(i.scannedQty||0)-(i.expectedQty||0);return `<tr class="border-t"><td class="py-1 px-2 font-mono font-bold">${i.parcaNo}</td><td class="py-1 px-2 text-center">${i.expectedQty||0}</td><td class="py-1 px-2 text-center font-bold">${i.scannedQty||0}</td><td class="py-1 px-2 text-center ${d===0?'text-emerald-800':'text-rose-700 font-black'}">${d===0?'Tam':(d>0?`+${d}`:d)}</td></tr>`;}).join('');
+                const div=document.createElement('div'); div.className='border border-slate-300 rounded-lg p-3 bg-slate-50 space-y-2';
+                div.innerHTML=`<div class="flex justify-between items-center flex-wrap gap-2"><div class="flex items-center gap-2"><span class="font-mono font-black text-xs bg-blue-100 px-2 py-1 rounded">İrsaliye: ${r.waybillNo}</span><span class="text-xs font-bold">Kabul: ${r.acceptedAt}</span></div><button onclick="if(confirm('Rapor silinsin mi?'))waybillReportsRef.child('${r.id}').remove()" class="bg-rose-700 text-white text-xs font-bold px-2.5 py-1 rounded">Raporu Sil</button></div><table class="w-full text-left bg-white border text-xs"><thead><tr class="bg-slate-200 text-[10px] uppercase"><th class="py-1 px-2">Parça No</th><th class="py-1 px-2 text-center">İrsaliye</th><th class="py-1 px-2 text-center">Okutulan</th><th class="py-1 px-2 text-center">Fark</th></tr></thead><tbody>${rows}</tbody></table>`;
+                box.appendChild(div);
+            });
+        }
+
+        /* --- SİPARİŞ / OTS / ARŞİV --- */
+        function updateDanismanDatalist(){ const dl=document.getElementById('danismanList'); if(dl)dl.innerHTML=[...new Set(orders.map(o=>o.danisman).filter(Boolean))].map(d=>`<option value="${d}">`).join(''); }
+        function syncScrollbars(){ const tc=document.getElementById('tableScrollContainer'),ss=document.getElementById('stickyScrollBar'),sc=document.getElementById('stickyScrollContent'); if(tc&&ss&&sc){sc.style.width=tc.scrollWidth+'px';tc.onscroll=()=>{ss.scrollLeft=tc.scrollLeft;};ss.onscroll=()=>{tc.scrollLeft=ss.scrollLeft;};} }
+        function switchMode(m){ document.getElementById('singleForm').classList.toggle('hidden',m!=='single'); document.getElementById('bulkContainer').classList.toggle('hidden',m==='single'); document.getElementById('btnSingleMode').className=m==='single'?"px-3 py-1.5 text-xs font-bold rounded-md bg-white text-blue-700 shadow-sm":"px-3 py-1.5 text-xs font-bold rounded-md text-slate-700"; document.getElementById('btnBulkMode').className=m!=='single'?"px-3 py-1.5 text-xs font-bold rounded-md bg-white text-blue-700 shadow-sm":"px-3 py-1.5 text-xs font-bold rounded-md text-slate-700"; }
+        function handleSingleStatusChange(v){ if(v==='Stokta Mevcut'){document.getElementById('singleSiparisTipi').value='Stokta Mevcut';toggleSingleBayiInput('Stokta Mevcut');} }
+        function handleTableStatusChange(id,v){ const o=orders.find(x=>x.id===id); if(!o)return; o.stokDurumu=v; o.guncelleyen=BILGISAYAR_KULLANICISI; const t=new Date().toLocaleDateString('tr-TR'); if(v==='Stokta Mevcut'){o.siparisTipi='Stokta Mevcut';o.bayiAdi='';} if(o.siparisTipi&&o.stokDurumu&&!o.siparisTarihi)o.siparisTarihi=t; if(v==='Geldi'||v==='Stokta Mevcut'){if(!o.siparisTarihi)o.siparisTarihi=t;o.gelisTarihi=t;}else if(!v||v==='Backorder'||v==='Sipariş')o.gelisTarihi=''; saveToFirebase(orders); }
+        function updateOrderType(id,v){ const o=orders.find(x=>x.id===id); if(!o)return; o.siparisTipi=v; if(v!=='Başka Bayi')o.bayiAdi=''; o.guncelleyen=BILGISAYAR_KULLANICISI; if(o.siparisTipi&&o.stokDurumu&&!o.siparisTarihi)o.siparisTarihi=new Date().toLocaleDateString('tr-TR'); saveToFirebase(orders); }
+        function calculateStockDays(g){ if(!g)return{text:'0 Gün',days:0}; const d=new Date(formatDateISO(g)); if(isNaN(d))return{text:'0 Gün',days:0}; const df=Math.floor((new Date()-d)/86400000); return df<0?{text:'0 Gün',days:0}:{text:`${df} Gün`,days:df}; }
+        function toggleStockDaySort(){ stockSortDirection=(stockSortDirection+1)%3; filterOrders(); }
+        function updateField(id,f,v){ const o=orders.find(x=>x.id===id); if(o){o[f]=v;o.guncelleyen=BILGISAYAR_KULLANICISI;saveToFirebase(orders);} }
+
+        function buildMailContentFromOrders(list){
+            let grp={}; list.forEach(o=>{const p=o.aracPlakasi||'PLAKASIZ';if(!grp[p])grp[p]={danisman:o.danisman||'Danışman',parcalar:[]};grp[p].parcalar.push(o);});
+            const f=document.getElementById('filterGelisTarihi')?.value||'';
+            const ts=[...new Set(list.map(o=>formatDateTR(o.gelisTarihi||o.siparisTarihi||'')).filter(Boolean))];
+            const tm=f?formatDateTR(f):(ts.length?ts.join(', '):new Date().toLocaleDateString('tr-TR'));
+            let body='',idx=0;
+            for(let p in grp){
+                if(idx>0)body+='\n\n';
+                body+=`Sayın ${grp[p].danisman},\n${p} plakalı aracın parça stok girişi yapılmıştır:\n`;
+                grp[p].parcalar.forEach((o,i)=>{const l=`${i+1}. Parça No: ${o.parcaNumarasi||'-'} | Adet: ${o.adet||1} | Açıklama: ${o.parcaAciklamasi||'-'}`;body+=(o.stokDurumu!=='Geldi'&&o.stokDurumu!=='Stokta Mevcut')?`[BEKLENİYOR] ${l}\n`:`${l}\n`;});
+                idx++;
+            }
+            return{konu:`${tm} Sipariş Kabul`,icerik:body.trimEnd()};
+        }
+        function sendOutlookMail(id){ const ch=Array.from(document.querySelectorAll('.row-checkbox:checked')).map(c=>c.value); const l=(ch.length&&ch.includes(id))?orders.filter(o=>ch.includes(o.id)):orders.filter(o=>o.id===id); if(!l.length)return; const {konu,icerik}=buildMailContentFromOrders(l); navigator.clipboard?.writeText(icerik).catch(()=>{}); window.open(`https://outlook.office.com/mail/deeplink/compose?subject=${encodeURIComponent(konu)}&body=${encodeURIComponent(icerik)}`,'_blank'); }
+        function sendSelectedMail(){ const ids=Array.from(document.querySelectorAll('.row-checkbox:checked')).map(c=>c.value); if(!ids.length)return alert('Satır seçin.'); sendOutlookMail(ids[0]); }
+
+        function renderTable(data=orders){
+            filteredOrdersCache=data; const tbody=document.getElementById('orderTableBody'); if(!tbody)return; tbody.innerHTML='';
+            if(!data.length){tbody.innerHTML='<tr><td colspan="16" class="text-center py-6 text-slate-500">Kayıt yok.</td></tr>';document.getElementById('recordCount').innerText='Toplam: 0';return;}
+            let sorted=[...data];
+            if(stockSortDirection===1)sorted.sort((a,b)=>calculateStockDays(b.gelisTarihi).days-calculateStockDays(a.gelisTarihi).days);
+            else if(stockSortDirection===2)sorted.sort((a,b)=>calculateStockDays(a.gelisTarihi).days-calculateStockDays(b.gelisTarihi).days);
+            sorted.forEach(o=>{
+                const sc=calculateStockDays(o.gelisTarihi);
+                const st=(o.stokDurumu==='Geldi'||o.stokDurumu==='Stokta Mevcut')?'bg-emerald-300 font-semibold':(o.stokDurumu==='Backorder'?'bg-amber-400 font-bold':(o.stokDurumu==='Sipariş'?'bg-rose-600 text-white font-black':(o.stokDurumu==='Başka Bayi'?'bg-purple-300 font-bold':'bg-white')));
+                const tr=document.createElement('tr'); tr.className='hover:bg-slate-100 border-b border-slate-300 bg-white';
+                tr.innerHTML=`<td class="py-2 px-3 text-center"><input type="checkbox" value="${o.id}" class="row-checkbox"></td><td class="py-2 px-3"><select onchange="updateField('${o.id}','bolum',this.value)" class="border rounded px-1 py-1 font-bold text-blue-900"><option value="Mekanik" ${o.bolum==='Mekanik'?'selected':''}>Mekanik</option><option value="Kaporta" ${o.bolum==='Kaporta'?'selected':''}>Kaporta</option></select></td><td class="py-2 px-3"><input type="text" value="${o.danisman||''}" onchange="updateField('${o.id}','danisman',this.value)" class="border rounded px-1 py-1 w-24 font-bold"></td><td class="py-2 px-3"><input type="text" value="${o.aracPlakasi||''}" onchange="updateField('${o.id}','aracPlakasi',this.value.toUpperCase())" class="font-mono font-black text-blue-900 border rounded px-1 py-1 w-24 uppercase"></td><td class="py-2 px-3 font-mono font-black">${o.parcaNumarasi||'-'}</td><td class="py-2 px-3 text-center"><input type="number" min="1" value="${o.adet||1}" onchange="updateField('${o.id}','adet',parseInt(this.value)||1)" class="border rounded px-1 py-1 w-14 text-center font-bold"></td><td class="py-2 px-3"><input type="text" value="${o.parcaAciklamasi||''}" onchange="updateField('${o.id}','parcaAciklamasi',this.value)" class="border rounded px-1 py-1 w-40 font-bold"></td><td class="py-2 px-3"><select onchange="updateOrderType('${o.id}',this.value)" class="border rounded px-1 py-1 font-bold"><option value="" ${!o.siparisTipi?'selected':''}>Seçiniz...</option><option value="Stokta Mevcut" ${o.siparisTipi==='Stokta Mevcut'?'selected':''}>Stokta Mevcut</option><option value="Normal" ${o.siparisTipi==='Normal'?'selected':''}>Normal</option><option value="Acil" ${o.siparisTipi==='Acil'?'selected':''}>Acil</option><option value="Söz Verme" ${o.siparisTipi==='Söz Verme'?'selected':''}>Söz Verme</option><option value="Anahtar" ${o.siparisTipi==='Anahtar'?'selected':''}>Anahtar</option><option value="Başka Bayi" ${o.siparisTipi==='Başka Bayi'?'selected':''}>Başka Bayi</option></select>${o.siparisTipi==='Başka Bayi'?`<input type="text" value="${o.bayiAdi||''}" onchange="updateField('${o.id}','bayiAdi',this.value)" placeholder="Bayi..." class="block mt-1 border border-purple-500 rounded px-1 py-0.5 bg-purple-50 w-28 text-[11px] font-bold">`:''}</td><td class="py-2 px-3"><select onchange="handleTableStatusChange('${o.id}',this.value)" class="border rounded px-1 py-1 font-bold ${st}"><option value="" ${!o.stokDurumu?'selected':''}>Seçiniz...</option><option value="Stokta Mevcut" ${o.stokDurumu==='Stokta Mevcut'?'selected':''}>Stokta Mevcut</option><option value="Sipariş" ${o.stokDurumu==='Sipariş'?'selected':''}>Sipariş</option><option value="Geldi" ${o.stokDurumu==='Geldi'?'selected':''}>Geldi</option><option value="Backorder" ${o.stokDurumu==='Backorder'?'selected':''}>Backorder</option><option value="Başka Bayi" ${o.stokDurumu==='Başka Bayi'?'selected':''}>Başka Bayi</option></select></td><td class="py-2 px-3"><input type="date" value="${formatDateISO(o.siparisTarihi)||''}" onchange="updateField('${o.id}','siparisTarihi',formatDateTR(this.value))" class="border rounded px-1 py-1 font-mono"></td><td class="py-2 px-3"><input type="date" value="${formatDateISO(o.gelisTarihi)||''}" onchange="updateField('${o.id}','gelisTarihi',formatDateTR(this.value))" class="border rounded px-1 py-1 font-mono"></td><td class="py-2 px-3 text-center font-bold">${sc.text}</td><td class="py-2 px-3"><input type="text" value="${o.siparisNumarasi||''}" onchange="updateField('${o.id}','siparisNumarasi',this.value)" class="border rounded px-1 py-1 w-28 font-mono"></td><td class="py-2 px-3"><input type="text" value="${o.aciklama||''}" onchange="updateField('${o.id}','aciklama',this.value)" class="border rounded px-1 py-1 w-32 font-bold"></td><td class="py-2 px-3 text-center font-bold bg-amber-200">${o.guncelleyen||'-'}</td><td class="py-2 px-3 text-center flex gap-1 justify-center"><button onclick="sendOutlookMail('${o.id}')" class="bg-blue-700 text-white px-2 py-1 rounded font-bold">Mail</button><button onclick="deleteSingleOrder('${o.id}')" class="text-rose-700 px-1 font-bold"><i class="fa-solid fa-trash-can"></i></button></td>`;
+                tbody.appendChild(tr);
+            });
+            document.getElementById('recordCount').innerText=`Toplam: ${data.length}`;
+            setTimeout(syncScrollbars,50);
+        }
+
+        function handleOtsSubmit(e){ e.preventDefault(); const id=document.getElementById('otsEditId').value; const d={danisman:document.getElementById('otsDanisman').value.trim(),plaka:document.getElementById('otsPlaka').value.trim().toUpperCase(),parcaNo:document.getElementById('otsParcaNo').value.trim().toUpperCase(),adet:parseInt(document.getElementById('otsAdet').value)||1,parcaAciklamasi:document.getElementById('otsParcaAciklamasi').value.trim()||'-',stokDurumu:'-',randevuTarihi:'',aciklama:'',guncelleyen:BILGISAYAR_KULLANICISI}; if(id){otsRef.child(id).update(d);document.getElementById('otsEditId').value='';}else otsRef.child('ots_'+Date.now()).set(d); document.getElementById('otsForm').reset(); document.getElementById('otsAdet').value='1'; }
+        function updateOtsField(id,f,v){ otsRef.child(id).update({[f]:v,guncelleyen:BILGISAYAR_KULLANICISI}); }
+        function toggleSelectAllOts(cb){ document.querySelectorAll('.ots-row-checkbox').forEach(x=>x.checked=cb.checked); }
+        function deleteSelectedOts(){ const c=document.querySelectorAll('.ots-row-checkbox:checked'); if(c.length&&confirm('Silinsin mi?'))c.forEach(x=>otsRef.child(x.value).remove()); }
+        function renderOtsTable(){ const tb=document.getElementById('otsTableBody'); if(!tb)return; tb.innerHTML=''; const q=(document.getElementById('otsSearchInput')?.value||'').toLowerCase(); const fl=otsOrders.filter(i=>!q||[i.danisman,i.plaka,i.parcaNo,i.parcaAciklamasi].some(v=>v&&String(v).toLowerCase().includes(q))); if(!fl.length){tb.innerHTML='<tr><td colspan="10" class="text-center py-4 text-slate-500">OTS kaydı yok.</td></tr>';return;} fl.forEach(i=>{ const tr=document.createElement('tr'); tr.className='border-b bg-white'; tr.innerHTML=`<td class="py-2 px-3 text-center"><input type="checkbox" value="${i.id}" class="ots-row-checkbox"></td><td class="py-2 px-3 font-bold">${i.danisman||'-'}</td><td class="py-2 px-3 font-mono font-black text-purple-900">${i.plaka||'-'}</td><td class="py-2 px-3 font-mono font-black">${i.parcaNo||'-'}</td><td class="py-2 px-3 text-center font-bold">${i.adet||1}</td><td class="py-2 px-3">${i.parcaAciklamasi||'-'}</td><td class="py-2 px-3"><select onchange="updateOtsField('${i.id}','stokDurumu',this.value)" class="border rounded px-1 py-1 font-bold"><option value="-" ${i.stokDurumu==='-'?'selected':''}>Seçiniz...</option><option value="Stokta Mevcut" ${i.stokDurumu==='Stokta Mevcut'?'selected':''}>Stokta Mevcut</option><option value="Siparişte" ${i.stokDurumu==='Siparişte'?'selected':''}>Siparişte</option></select></td><td class="py-2 px-3"><input type="date" value="${formatDateISO(i.randevuTarihi)||''}" onchange="updateOtsField('${i.id}','randevuTarihi',formatDateTR(this.value))" class="border rounded px-1 py-1 font-mono"></td><td class="py-2 px-3"><input type="text" value="${i.aciklama||''}" onchange="updateOtsField('${i.id}','aciklama',this.value)" class="border rounded px-1 py-1"></td><td class="py-2 px-3 text-center"><button onclick="if(confirm('Silinsin mi?'))otsRef.child('${i.id}').remove()" class="text-rose-700 font-bold"><i class="fa-solid fa-trash-can"></i></button></td>`; tb.appendChild(tr); }); }
+
+        function renderDeletedTable(){ const tb=document.getElementById('deletedTableBody'); if(!tb)return; tb.innerHTML=''; if(!deletedOrders.length){tb.innerHTML='<tr><td colspan="13" class="text-center py-4 text-slate-500">Arşiv boş.</td></tr>';return;} [...deletedOrders].reverse().forEach(i=>{ const tr=document.createElement('tr'); tr.className='border-b bg-white'; tr.innerHTML=`<td class="py-2 px-3 text-center"><button onclick="if(confirm('Kalıcı silinsin mi?'))deletedRef.child('${i.id}').remove()" class="text-rose-700 font-bold bg-rose-50 px-2 py-0.5 rounded border border-rose-300">Sil</button></td><td class="py-2 px-3 font-bold">${i.bolum||'-'}</td><td class="py-2 px-3">${i.danisman||'-'}</td><td class="py-2 px-3 font-mono font-bold">${i.aracPlakasi||'-'}</td><td class="py-2 px-3 font-mono font-bold">${i.parcaNumarasi||'-'}</td><td class="py-2 px-3 text-center">${i.adet||1}</td><td class="py-2 px-3">${i.parcaAciklamasi||'-'}</td><td class="py-2 px-3">${i.siparisTipi||'-'}</td><td class="py-2 px-3">${i.stokDurumu||'-'}</td><td class="py-2 px-3 font-mono">${i.siparisTarihi||'-'}</td><td class="py-2 px-3 font-mono">${i.gelisTarihi||'-'}</td><td class="py-2 px-3 font-mono text-rose-800">${i.silinmeZamani||'-'}</td><td class="py-2 px-3 font-bold">${i.silenKullanici||'-'}</td>`; tb.appendChild(tr); }); }
+        function toggleSelectAll(cb){ document.querySelectorAll('.row-checkbox').forEach(x=>x.checked=cb.checked); }
+        function archiveOrderItem(o,z){ deletedRef.child('del_'+Date.now()+'_'+Math.random().toString(36).substr(2,5)).set({...o,silinmeZamani:z,silenKullanici:BILGISAYAR_KULLANICISI}); }
+        function deleteSelected(){ const ids=Array.from(document.querySelectorAll('.row-checkbox:checked')).map(c=>c.value); if(!ids.length)return alert('Satır seçin.'); if(confirm('Arşive taşınsın mı?')){ const z=new Date().toLocaleDateString('tr-TR')+' '+new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'}); ids.forEach(id=>{const o=orders.find(x=>x.id===id);if(o)archiveOrderItem(o,z);}); saveToFirebase(orders.filter(o=>!ids.includes(o.id))); } }
+        function deleteSingleOrder(id){ if(confirm('Silinsin mi?')){ const o=orders.find(x=>x.id===id); if(o)archiveOrderItem(o,new Date().toLocaleDateString('tr-TR')+' '+new Date().toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})); saveToFirebase(orders.filter(x=>x.id!==id)); } }
+        function clearEntireDeletedArchive(){ if(deletedOrders.length&&confirm('Tüm arşiv silinsin mi?')){ downloadCSV(deletedOrders,'Kutay_Fethiye_Arsiv.csv',true); deletedRef.remove(); } }
+
+        function openArrivalModal(){ document.getElementById('arrivalPasteArea').value=''; document.getElementById('arrivalModal').classList.remove('hidden'); }
+        function closeArrivalModal(){ document.getElementById('arrivalModal').classList.add('hidden'); }
+        function processArrivalUpdate(){ const raw=document.getElementById('arrivalPasteArea').value.trim(); if(!raw)return; const codes=raw.split(/\r?\n/).map(l=>(l.split(/[\t,;\s]+/).filter(Boolean)[0]||'').toUpperCase()).filter(Boolean); const t=new Date().toLocaleDateString('tr-TR'); let u=0; codes.forEach(c=>{const m=orders.filter(o=>o.parcaNumarasi?.toUpperCase()===c&&o.stokDurumu!=='Geldi'&&o.stokDurumu!=='Stokta Mevcut');if(m.length===1){m[0].stokDurumu='Geldi';m[0].gelisTarihi=t;if(!m[0].siparisTarihi)m[0].siparisTarihi=t;m[0].guncelleyen=BILGISAYAR_KULLANICISI;u++;}}); if(u){saveToFirebase(orders);closeArrivalModal();alert(u+' parça Geldi yapıldı.');}else alert('Eşleşen tekil sipariş bulunamadı.'); }
+
+        function handleSingleSubmit(e){ e.preventDefault(); const d=document.getElementById('singleDanisman').value.trim(),p=document.getElementById('singlePlaka').value.trim().toUpperCase(),pn=document.getElementById('singleParcaNo').value.trim().toUpperCase(),a=document.getElementById('singleAdet').value.trim(); if(!d||!p||!pn||!a)return alert('Zorunlu alanları doldurun!'); activeSaveMode='single'; document.getElementById('deptModal').classList.remove('hidden'); }
+        function openDepartmentModal(m){ if(!document.getElementById('bulkDanisman').value.trim()||!document.getElementById('bulkPlaka').value.trim()||!document.getElementById('excelPasteArea').value.trim())return alert('Danışman, Plaka ve Excel listesini girin!'); activeSaveMode=m; document.getElementById('deptModal').classList.remove('hidden'); }
+        function closeDepartmentModal(){ document.getElementById('deptModal').classList.add('hidden'); }
+        function confirmDepartmentSelection(bolum){
+            closeDepartmentModal(); const t=new Date().toLocaleDateString('tr-TR');
+            if(activeSaveMode==='single'){
+                let st=document.getElementById('singleSiparisTipi').value; const sd=document.getElementById('singleStokDurumu').value; if(sd==='Stokta Mevcut')st='Stokta Mevcut';
+                orders.unshift({bolum,danisman:document.getElementById('singleDanisman').value.trim(),aracPlakasi:document.getElementById('singlePlaka').value.trim().toUpperCase(),parcaNumarasi:document.getElementById('singleParcaNo').value.trim().toUpperCase(),adet:Math.max(1,parseInt(document.getElementById('singleAdet').value)||1),parcaAciklamasi:document.getElementById('singleAciklama').value.trim()||'-',siparisTipi:st,bayiAdi:st==='Başka Bayi'?document.getElementById('singleBayiAdi').value.trim():'',stokDurumu:sd,siparisTarihi:(st&&sd)?t:'',gelisTarihi:sd==='Geldi'?t:'',siparisNumarasi:'',aciklama:'',guncelleyen:BILGISAYAR_KULLANICISI});
+                saveToFirebase(orders); document.getElementById('singleForm').reset(); toggleSingleBayiInput('');
+            } else {
+                const d=document.getElementById('bulkDanisman').value.trim(),p=document.getElementById('bulkPlaka').value.trim().toUpperCase(); let ni=[];
+                document.getElementById('excelPasteArea').value.split(/\r?\n/).forEach(l=>{if(!l.trim())return;let c=l.split('\t').map(x=>x.trim()).filter(Boolean);if(c.length<2)c=l.split(/\s+/).map(x=>x.trim()).filter(Boolean);if(c[0]){const q=parseFloat((c[1]||'1').replace(',','.'));ni.push({bolum,danisman:d,aracPlakasi:p,parcaNumarasi:c[0].toUpperCase(),adet:!isNaN(q)?Math.max(1,Math.floor(q)):1,parcaAciklamasi:!isNaN(q)?(c.slice(2).join(' ')||'-'):(c.slice(1).join(' ')||'-'),siparisTipi:'',bayiAdi:'',stokDurumu:'',siparisTarihi:'',gelisTarihi:'',siparisNumarasi:'',aciklama:'',guncelleyen:BILGISAYAR_KULLANICISI});}});
+                if(ni.length){orders=[...ni,...orders];saveToFirebase(orders);document.getElementById('bulkDanisman').value='';document.getElementById('bulkPlaka').value='';document.getElementById('excelPasteArea').value='';}
+            }
+        }
+
+        function filterOrders(){
+            const q=(document.getElementById('searchInput')?.value||'').toLowerCase(),dp=document.getElementById('filterDepartment')?.value||'',st=document.getElementById('filterStatus')?.value||'',gt=formatDateTR(document.getElementById('filterGelisTarihi')?.value||'');
+            renderTable(orders.filter(o=>(!q||[o.bolum,o.aracPlakasi,o.parcaNumarasi,o.parcaAciklamasi,o.danisman,o.bayiAdi,o.siparisNumarasi,o.aciklama].some(v=>v&&String(v).toLowerCase().includes(q)))&&(!dp||o.bolum===dp)&&(st==='EXPLICIT_EMPTY'?!o.stokDurumu:(!st||o.stokDurumu===st))&&(!gt||formatDateTR(o.gelisTarihi)===gt)));
+        }
+        function resetData(){ if(confirm('Tüm veriler sıfırlansın mı?')){ordersRef.remove();otsRef.remove();location.reload();} }
+        function downloadCSV(list,fn,isDel=false){ if(!list.length)return alert('Kayıt yok.'); let csv="\uFEFFBölüm;Danışman;Plaka;Parça No;Adet;Açıklama;Sipariş Tipi;Stok Durumu;Sipariş Tarihi;Geliş Tarihi;Sipariş No;Not;İşlemi Yapan\n"; list.forEach(o=>{csv+=`"${o.bolum||''}";"${o.danisman||''}";"${o.aracPlakasi||''}";"${o.parcaNumarasi||''}";${o.adet||1};"${o.parcaAciklamasi||''}";"${o.siparisTipi||''}";"${o.stokDurumu||''}";"${o.siparisTarihi||''}";"${o.gelisTarihi||''}";"${o.siparisNumarasi||''}";"${o.aciklama||''}";"${o.guncelleyen||''}"\n`;}); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'})); a.download=fn; a.click(); }
+        function exportActiveToCSV(){ downloadCSV(filteredOrdersCache,'kutay_fethiye_yonetici.csv'); }
+        function exportDeletedToCSV(){ downloadCSV(deletedOrders,'kutay_fethiye_silinenler.csv',true); }
+        function exportOtsToCSV(){ downloadCSV(otsOrders.map(o=>({danisman:o.danisman,aracPlakasi:o.plaka,parcaNumarasi:o.parcaNo,adet:o.adet,parcaAciklamasi:o.parcaAciklamasi,stokDurumu:o.stokDurumu,siparisTarihi:o.randevuTarihi,aciklama:o.aciklama,guncelleyen:o.guncelleyen})),'kutay_fethiye_ots.csv'); }
+        window.addEventListener('resize',syncScrollbars);
+    </script>
+</body>
+</html>
